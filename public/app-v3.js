@@ -436,7 +436,12 @@ async function beginRecording(type,i){
    const clip=new Blob(r.chunks,{type:rec.mimeType||r.chunks[0]?.type})
    if(!clip.size)return fail()
    if(setup){
-    if(performance.now()-r.t0<11700)return fail()
+    if(performance.now()-r.t0<11700){
+     recording=null;recordUI(r,false)
+     const left=Math.max(1,Math.ceil((11700-(performance.now()-r.t0))/1000))
+     status(i,'That clip was too short. Record the full twelve seconds, about '+left+' more.')
+     return
+    }
     status(i,'Building the voice from your clip…')
     try{
      await apiVoice(clip,i)
@@ -721,7 +726,10 @@ function noticeView(){
   if(!file)return
   const toLang=bcp($('toLang').value),voiceId=V()[0]||V()[1]||''
   read.disabled=true;read.textContent='Reading the letter…'
-  out.hidden=false;out.innerHTML=`<div class="reading"><span class="dots"><i></i><i></i><i></i></span><p>Reading it, then saying it in ${L($('toLang').value)}.</p></div>`
+  out.hidden=false;out.innerHTML=`<div class="reading"><span class="dots"><i></i><i></i><i></i></span><p id="stage">Reading the page with Document AI…</p></div>`
+  const stages=[['Reading the page with Document AI…',0],['Carrying it into '+L($('toLang').value)+'…',6000],['Saying it in '+who(0)+"'s own voice…",13000],['Still going. Long letters take longer.',22000]]
+  const t0=Date.now()
+  const ticker=setInterval(()=>{const el=document.getElementById('stage');if(!el)return;const s=Date.now()-t0;let msg=stages[0][0];for(const [m,at] of stages){if(s>=at)msg=m}el.textContent=msg},500)
   try{
    const fd=new FormData();fd.append('file',file,file.name||'letter');fd.append('toLang',toLang);fd.append('who','0')
    if(voiceId)fd.append('voiceId',voiceId)
@@ -766,6 +774,7 @@ function noticeView(){
   }catch(err){
    out.innerHTML=`<p class="noticeError">${html(err.message||'Could not read that letter')}</p>`
   }finally{
+   clearInterval(ticker)
    read.disabled=!file;read.innerHTML=ico('wave')+'Read it aloud'
   }
  }
