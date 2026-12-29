@@ -74,6 +74,8 @@ const saveBlob=(action,id,blob)=>new Promise((resolve,reject)=>{
 })
 async function getClip(id){if(!id)return;return clips.get(id)||await saveBlob('get',id).catch(()=>null)}
 const TOUCH=matchMedia('(pointer:coarse)').matches
+const human=err=>{const m=String(err&&err.message||err||'');return /failed to fetch|networkerror|load failed|network request|fetch/i.test(m)?'Could not reach Sarvam just now. Check your connection and try again.':(m||'Something went wrong. Try again.')}
+
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('open');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('open'),3500)}
 let onDismiss
 function modal(title,body,cleanup){
@@ -192,7 +194,7 @@ function notesView(){
    addMessage(i,out.original,out.translated,out.audio)
   }catch(err){
    form.querySelector('button').disabled=false
-   toast(err.message||'Could not carry that')
+   toast(human(err))
   }
  }
  $('record').onclick=()=>recording?finishRecording():beginRecording('note',speaker)
@@ -441,7 +443,7 @@ async function beginRecording(type,i){
      if(recording!==r)return
      recording=null;samples[i]=clip;recordUI(r,false);status(i,'Voice ready · cloned from your clip',true)
     }catch(err){
-     recording=null;recordUI(r,false);status(i,err.message||'Could not build the voice')
+     recording=null;recordUI(r,false);status(i,human(err))
     }
    }else{
     recording=null;recordUI(r,false)
@@ -451,7 +453,7 @@ async function beginRecording(type,i){
      addMessage(i,out.original,out.translated,out.audio)
      $('hint').textContent='Heard in '+L(lang(1-i))+', in '+who(i)+"'s own voice."
     }catch(err){
-     $('hint').textContent=err.message||'Could not carry the note'
+     $('hint').textContent=human(err)
      review(i,r.words,clip)
     }
    }
@@ -653,7 +655,7 @@ async function startLive(demo,start=Date.now()){
      document.querySelectorAll('[data-speaker]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.speaker==turn))
      $('liveInfo').textContent='Listening in '+L(lang(turn))+'…'
     }catch(err){
-     $('liveInfo').textContent=err.message||'Could not carry that line across.'
+     $('liveInfo').textContent=human(err)
     }
    }
   }
