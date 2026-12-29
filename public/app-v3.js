@@ -144,6 +144,7 @@ function notesView(){
  <div class="console"><div class="level">${wave(19)}${wave(19,5)}</div>
  <button class="record" id="record" aria-label="Record voice note" title="Record voice note">${ico('mic')}</button></div>
  <div class="hint"><time id="timer">00:00</time><span id="hint" role="status"></span></div>
+ <p id="voiceNote" class="voiceNote" hidden>Notes play in a stock voice until you record your own. <a href="#setup">Record 12 seconds</a> and every note after this is in your voice.</p>
  <details id="type"><summary>${ico('keys')}or type it instead ${arrow}</summary>
  <form id="typeForm"><div class="entry"><textarea id="draft" aria-label="Type a note" maxlength="600" rows="2" required></textarea><button class="ink">Add note</button></div>
  <div id="suggest"></div></form></details>
@@ -156,6 +157,7 @@ function notesView(){
   $('hint').textContent=TOUCH?'Tap to record in '+L(lang(i)):'Click to record in '+L(lang(i))
   $('draft').placeholder='Write in '+L(lang(i))+' for '+people[1-i].name+'…'
   $('suggest').innerHTML=[3,4,5].map(k=>`<button type="button" data-k="${k}">${phrase(k,lang(i))}</button>`).join('')
+  if($('voiceNote'))$('voiceNote').hidden=!!V()[i]
  }
  setSpeaker(speaker)
  $('chips').onclick=e=>{let btn=e.target.closest('button');if(btn)setSpeaker(Number(btn.dataset.speaker))}
@@ -529,9 +531,10 @@ function liveView(){
  <p>Put your phone on speaker next to you and choose who’s talking.</p>
  <div class="air">${wave(25)}<div class="radio">${ico('radio')}</div>${wave(25,2)}</div>
  ${chips(turn,'liveChips')}<div class="pair" id="direction"></div>
- <div class="actions"><button id="start" class="primary">${ico('mic')}Start listening</button><time id="liveTimer">00:00</time></div>
+ <div class="actions"><button id="tryLive" class="primary">${ico('play')}Hear a sample call</button></div>
+ <p class="liveCaption">Two turns in Sarvam’s voices: she speaks Odia, you hear it in English, then the other way. No microphone needed.</p>
+ <div class="actions"><button id="start" class="outline">${ico('mic')}Start listening</button><time id="liveTimer">00:00</time></div>
  <p id="liveInfo" role="status"></p>
- <button id="tryLive" class="outline">${ico('play')}Try a sample call</button>
  <div id="lines" aria-live="polite"></div></section>`
  function direction(){$('direction').textContent=L(lang(turn))+' to '+L(lang(1-turn))}
  direction()
@@ -570,7 +573,7 @@ function stopLive(msg){
 async function startLive(demo,start=Date.now()){
  if(!demo&&!Recognition){$('liveInfo').textContent='This browser has no speech recognition. Try a sample call below.';return}
  const session=live={start,demo}
- $('start').innerHTML=ico('stop')+'Stop listening';$('tryLive').hidden=true
+ $('start').innerHTML=ico('stop')+(demo?'Stop the sample':'Stop listening');$('tryLive').hidden=true
  $('liveInfo').textContent=demo?'Sample call · Prepared translations':'Waiting for microphone access…'
  document.querySelector('.air').classList.add('playing')
  const update=()=>{$('liveTimer').textContent=time((Date.now()-session.start)/1000)}
@@ -583,13 +586,33 @@ async function startLive(demo,start=Date.now()){
  if(demo){
   document.querySelectorAll('[data-speaker]').forEach(btn=>btn.disabled=true)
   let j=0
-  const run=()=>{
+  const sayIn=async(text,i)=>{
+   const code=lang(1-i)==='or'?'od-IN':lang(1-i)+'-IN'
+   try{
+    const r=await fetch('/api/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,lang:code,who:1-i})})
+    const d=await r.json();if(!d.audio||!d.audio.length)return
+    await new Promise(res=>{
+     const a=session.audio=new Audio(URL.createObjectURL(b64Blob(d.audio[0])))
+     a.onended=res;a.onerror=res;a.play().catch(res);setTimeout(res,15000)
+    })
+   }catch{}
+  }
+  const run=async()=>{
    if(live!==session)return
    if(j===4){stopLive('Sample call finished.');return}
    const i=j%2
    document.querySelectorAll('[data-speaker]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.speaker==i))
    turn=i;$('direction').textContent=L(lang(i))+' to '+L(lang(1-i))
-   push(phrase([0,1,2,4][j],lang(i)),i);j++;session.next=setTimeout(run,3400)
+   const said=phrase([0,1,2,4][j],lang(i));j++
+   const line={i,txt:said,ts:$('liveTimer').textContent,tr:'Translating…'}
+   liveLines.push(line);liveRender()
+   line.tr=await translate(said,lang(i),lang(1-i))
+   if(live!==session)return
+   liveRender()
+   $('liveInfo').textContent=L(lang(i))+' said it · now in '+L(lang(1-i))
+   await sayIn(line.tr||said,i)
+   if(live!==session)return
+   session.next=setTimeout(run,700)
   }
   run();return
  }
