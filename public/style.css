@@ -429,3 +429,8 @@ main > section{animation:viewIn .42s cubic-bezier(.2,.7,.3,1) both}
  #or,#en,.chips button,.album button,.swap,.hear{min-height:40px}
  #or,#en{padding:8px 14px}
 }
+
+/* the way forward should never be a scroll away on a small phone */
+#setupForm>#open{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:20;min-width:230px;box-shadow:0 10px 24px rgba(36,31,26,.22)}
+#setupForm{padding-bottom:92px}
+@media (max-width:420px){#setupForm>#open{width:100%}}
