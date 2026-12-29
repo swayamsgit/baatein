@@ -309,6 +309,9 @@ const langName = (code) => LANG_NAME[(code||'').replace(/^od-IN$/,'or-IN')] || c
 
 async function digest(notes, toLang, env) {
   const lines = notes.slice(-12).map((n) => `${n.who}: ${n.original}`).join('\n');
+  /* 105B sometimes spends the whole budget thinking and hands back nothing,
+     so the ask is made again before falling back to the raw lines. */
+  for (let attempt = 0; attempt < 2; attempt++) {
   const data = await sarvam('/v2/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -324,7 +327,7 @@ async function digest(notes, toLang, env) {
             'Write 3 to 5 sentences, warm and plain, as if telling someone what their family said. ' +
             'Keep every fact, date and name exactly as given. No lists, no headings, no emoji. ' +
             `Write everything in ${langName(toLang)} (code ${toLang}); if a line arrives in another language, translate it and never leave a word of the other language in. ` +
-            'Reply with the sentences only, with no analysis before them.',
+            'Reply immediately with the sentences only: no analysis, no preamble, no headings.',
         },
         { role: 'user', content: lines },
       ],
@@ -332,8 +335,15 @@ async function digest(notes, toLang, env) {
   }, env);
   const said = (data.choices?.[0]?.message?.content || '').trim();
   if (said) return said;
-  /* The model sometimes spends its budget thinking and returns no text. */
-  return notes.slice(-12).map((n) => n.original).join(' ');
+  }
+  /* Both asks came back empty: carry each line with the translator instead, so
+     the note is still in the listener's language rather than a mix of two. */
+  const carried = [];
+  for (const n of notes.slice(-12)) {
+    const one = await translate(String(n.original || ''), 'auto', toLang, env).catch(() => '');
+    carried.push(one || String(n.original || ''));
+  }
+  return carried.filter(Boolean).join(' ');
 }
 
 /** Read a letter, a bill or a circular: Document AI turns it into text. */
