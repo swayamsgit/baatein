@@ -336,6 +336,8 @@ function setupView(){
   }
   $('name'+i).oninput=()=>{samples[i]=null;status(i,'Optional · Use a stock voice')}
   $('enroll'+i).onclick=()=>recording?cancelRecording():beginRecording('setup',i)
+  /* A voice saved on this device should still say so after a reload. */
+  if(V()[i]){status(i,'Voice ready · saved on this device',true);$('enroll'+i).innerHTML=ico('mic')+'Record again'}
   if(samples[i])ready(i)
  }
  $('heroPlay').onclick=async()=>{
@@ -381,7 +383,7 @@ function recordUI(r,on){
  const i=r.i,setup=r.type==='setup'
  if(setup&&$('setupForm')){
   $('setupForm').querySelectorAll('input,select,button').forEach(el=>el.disabled=on&&el!==$('enroll'+i))
-  $('enroll'+i).innerHTML=on?ico('stop')+'Cancel recording':ico('mic')+'Record 12 seconds'
+  $('enroll'+i).innerHTML=on?ico('stop')+'Cancel recording':ico('mic')+(V()[i]?'Record again':'Record 12 seconds')
   $('enroll'+i).closest('.person').classList.toggle('playing',on)
   status(i,on?'Recording…':'Optional · Use a stock voice')
   if(!on&&samples[i])ready(i)
