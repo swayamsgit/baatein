@@ -222,7 +222,7 @@ const srvCode = (code) => SRV[code] || code;
 
 /** A stock Bulbul voice, used before anyone has enrolled their own. */
 async function speakStock(text, lang, env, who = 0) {
-  const code = lang === 'auto' ? 'hi-IN' : lang;
+  const code = (lang === 'auto' ? 'hi-IN' : lang).replace(/^od-IN$/, 'or-IN');
   if (!VOICE_CODES.has(code)) return [];
   const data = await sarvam('/text-to-speech', {
     method: 'POST',
@@ -239,6 +239,9 @@ async function speakStock(text, lang, env, who = 0) {
 }
 
 /** The whole thread, gathered into one short note in the listener's language. */
+const LANG_NAME = {'or-IN':'Odia','hi-IN':'Hindi','en-IN':'English','bn-IN':'Bengali','ta-IN':'Tamil','te-IN':'Telugu','mr-IN':'Marathi','kn-IN':'Kannada','ml-IN':'Malayalam','gu-IN':'Gujarati','pa-IN':'Punjabi','as-IN':'Assamese','ur-IN':'Urdu','ne-IN':'Nepali','sa-IN':'Sanskrit','kok-IN':'Konkani','ks-IN':'Kashmiri','sd-IN':'Sindhi','brx-IN':'Bodo','mni-IN':'Manipuri','doi-IN':'Dogri','sat-IN':'Santali','mai-IN':'Maithili'}
+const langName = (code) => LANG_NAME[(code||'').replace(/^od-IN$/,'or-IN')] || code
+
 async function digest(notes, toLang, env) {
   const lines = notes.slice(-12).map((n) => `${n.who}: ${n.original}`).join('\n');
   const data = await sarvam('/v2/chat/completions', {
@@ -255,7 +258,7 @@ async function digest(notes, toLang, env) {
             'You gather a family voice-note thread into one short spoken update. ' +
             'Write 3 to 5 sentences, warm and plain, as if telling someone what their family said. ' +
             'Keep every fact, date and name exactly as given. No lists, no headings, no emoji. ' +
-            `Write only in the language with BCP-47 code ${toLang}. ` +
+            `Write everything in ${langName(toLang)} (code ${toLang}); if a line arrives in another language, translate it and never leave a word of the other language in. ` +
             'Reply with the sentences only, with no analysis before them.',
         },
         { role: 'user', content: lines },

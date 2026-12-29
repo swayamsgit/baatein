@@ -501,12 +501,12 @@ function wholeView(){
    let blob=digestCache.get(selected+voiceId)
    if(!blob){
     try{
-     const r=await fetch('/api/digest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:thread.map(n=>({who:people[n.i].name,original:n.original})),toLang:bcp(selected),who:last.i,voiceId})})
+     const r=await fetch('/api/digest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:thread.map((n,j)=>({who:people[n.i].name,original:text[j]||n.original})),toLang:bcp(selected),who:last.i,voiceId})})
      const d=await r.json()
      if(r.ok&&d.audio&&d.audio.length){blob=b64Blob(d.audio[0]);digestCache.set(selected+voiceId,blob)}
     }catch{}
    }
-   if(player!==p)return
+   if(player!==p){if(player)return;player=p}
    if(blob){
     const audio=p.audio=new Audio(URL.createObjectURL(blob))
     audio.onended=()=>{if(player===p)endPlayback()}
