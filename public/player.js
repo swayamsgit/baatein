@@ -22,6 +22,7 @@ const notes=[
  {id:'reply',mine:true,time:'8:50 AM',day:'Today',sec:8,en:'I did, Aai. Save some for me! I booked my ticket. I’ll be home on Sunday.',or:'ହଁ ଆଈ, ଖାଇଛି। ମୋ ପାଇଁ କିଛି ରଖିଥିବୁ! ଟିକେଟ କରିସାରିଛି। ରବିବାର ଘରକୁ ଆସିବି।'},
  {id:'welcome',time:'9:01 AM',day:'Today',sec:7,en:'Sunday? Oh, what lovely news! I’ll make a fresh batch just for you.',or:'ରବିବାର? ଆରେ ବାଃ, କେତେ ଭଲ ଖବର! ତୋ ପାଇଁ ପୁଣି ତାଜା ପିଠା କରିବି।'}
 ]
+const sayCache={}
 let lang='en',index=0,t=0,playing=false,serial=0,showText=false,fallback=false,audioEl,started,offset,frame,toastTimer,speaking
 const note=()=>notes[index],synth=window.speechSynthesis
 function readPref(key,def){try{return JSON.parse(localStorage.getItem('bt-'+key))??def}catch{return def}}
@@ -105,22 +106,38 @@ function play(){
    audioEl.onended=()=>{if(serial===id)finish()}
    audioEl.play().catch(()=>{if(serial===id){halt();notify('This browser could not play the recording.')}})
  }else{
-   const voices=synth?.getVoices()||[]
-   const match=voices.filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
-   const india=match.filter(v=>/[-_]in$/i.test(v.lang))
-   const choices=india.length?india:match
-   if(!speech||!synth||!window.SpeechSynthesisUtterance||(!match.length&&(lang==='or'||voices.length)))captionOnly()
-   else{
-     const words=n[lang].split(' ')
-     const u=new SpeechSynthesisUtterance(words.slice(Math.floor(t/n.sec*words.length)).join(' '))
-     if(choices.length)u.voice=choices[n.mine?1%choices.length:0]
-     u.lang=u.voice?.lang||(lang==='en'?'en-IN':'or-IN')
-     u.rate=speed*(n.mine?1:.9);u.pitch=n.mine?.92:1.03
-     u.onend=()=>{if(serial===id)finish()}
-     u.onerror=captionOnly;speaking=u
-     try{synth.speak(u)}catch{captionOnly()}
-     setTimeout(()=>{if(serial===id&&speaking===u&&!synth.speaking){captionOnly();synth.cancel()}},1200)
-   }
+   const cacheKey=lang+':'+n.id
+   sayCache[cacheKey]=sayCache[cacheKey]||fetch('/api/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:n[lang],lang:lang==='or'?'od-IN':'en-IN',who:n.mine?1:0})}).then(r=>r.json()).then(d=>{
+     if(!d.audio||!d.audio.length)throw new Error('no audio')
+     const bytes=Uint8Array.from(atob(d.audio[0]),c=>c.charCodeAt(0))
+     return URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}))
+   })
+   sayCache[cacheKey].then(url=>{
+     if(serial!==id)return
+     audioEl=new Audio(url);audioEl.currentTime=t;audioEl.playbackRate=speed
+     audioEl.onloadedmetadata=()=>{if(serial===id&&audioEl&&isFinite(audioEl.duration)&&audioEl.duration>1){n.sec=Math.round(audioEl.duration);const tot=document.getElementById('total');if(tot)tot.textContent=clock(n.sec)}}
+     audioEl.onended=()=>{if(serial===id)finish()}
+     audioEl.play().catch(()=>{if(serial===id)captionOnly()})
+   }).catch(()=>{if(serial===id)localPlay()})
+ function localPlay(){
+    const voices=synth?.getVoices()||[]
+    const match=voices.filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
+    const india=match.filter(v=>/[-_]in$/i.test(v.lang))
+    const choices=india.length?india:match
+    if(!speech||!synth||!window.SpeechSynthesisUtterance||(!match.length&&(lang==='or'||voices.length)))captionOnly()
+    else{
+      const words=n[lang].split(' ')
+      const u=new SpeechSynthesisUtterance(words.slice(Math.floor(t/n.sec*words.length)).join(' '))
+      if(choices.length)u.voice=choices[n.mine?1%choices.length:0]
+      u.lang=u.voice?.lang||(lang==='en'?'en-IN':'or-IN')
+      u.rate=speed*(n.mine?1:.9);u.pitch=n.mine?.92:1.03
+      u.onend=()=>{if(serial===id)finish()}
+      u.onerror=captionOnly;speaking=u
+      try{synth.speak(u)}catch{captionOnly()}
+      setTimeout(()=>{if(serial===id&&speaking===u&&!synth.speaking){captionOnly();synth.cancel()}},1200)
+    }
+ }
+
  }
  transcript()
  function tick(){

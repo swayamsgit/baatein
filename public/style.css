@@ -349,3 +349,41 @@ dialog #reason{font-size:14px}
 .noticeError{padding:14px 16px;border-radius:14px;background:color-mix(in srgb,#b4341f 12%,transparent);color:#8f2b1a}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .layoutNote{font-size:.82rem;opacity:.7;margin:10px 0 0}
+
+/* ---- Motion pass: the same design, breathing ---- */
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes stampIn{0%{opacity:0;transform:rotate(-6deg) scale(.9)}60%{opacity:1;transform:rotate(1.5deg) scale(1.02)}100%{opacity:1;transform:none}}
+@keyframes tapeGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(215,63,31,0))}50%{filter:drop-shadow(0 6px 14px rgba(215,63,31,.18))}}
+@keyframes chipNudge{0%{transform:none}45%{transform:translateY(-2px) scale(1.04)}100%{transform:none}}
+
+main > section{animation:viewIn .42s cubic-bezier(.2,.7,.3,1) both}
+#messages article{animation:pop .4s cubic-bezier(.13,.65,.35,1.45) both}
+#messages article:nth-child(1){animation-delay:.02s}
+#messages article:nth-child(2){animation-delay:.09s}
+#messages article:nth-child(3){animation-delay:.16s}
+#messages article:nth-child(4){animation-delay:.23s}
+#messages article:nth-child(5){animation-delay:.3s}
+#messages article:nth-child(n+6){animation-delay:.34s}
+[data-speaker][aria-pressed="true"]{animation:chipNudge .32s ease}
+.chips button{transition:transform .18s ease, background .2s ease}
+.chips button:hover{transform:translateY(-1px)}
+.record:active{transform:scale(.96)}
+.record{transition:transform .15s ease}
+.album .tape,.ticketArt .tape{animation:tapeGlow 3.6s ease-in-out infinite}
+.letterCard{animation:stampIn .5s cubic-bezier(.2,.7,.3,1) both}
+.liveLine{animation:viewIn .35s ease both}
+.ticket,.welcome .person{transition:transform .25s ease, box-shadow .25s ease}
+.ticket:hover{transform:translateY(-2px)}
+@media (prefers-reduced-motion: reduce){
+ main > section,#messages article,.letterCard,.liveLine,.chips button,.album .tape,.ticketArt .tape{animation:none !important}
+}
+
+/* what a judge should see without digging */
+#hood{border-top:1px solid var(--line,#e2ddd3);margin:38px auto 26px;padding:22px 20px 0;max-width:760px;text-align:center}
+.hoodTitle{font:600 13px/1.4 var(--sans,system-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--red,#e8462a);margin:0 0 12px}
+#hood ul{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;padding:0;margin:0}
+#hood li{font:400 13px/1.3 var(--sans,system-ui);color:#5c564e;background:#f4f0e7;border:1px solid #e6e0d3;border-radius:999px;padding:6px 11px}
+#hood li b{font-weight:600;color:#241f1a}
+.hoodNote{font:400 12.5px/1.6 var(--sans,system-ui);color:#847c72;margin:14px 0 0}
+.hoodNote a{color:#e8462a;text-decoration:none;border-bottom:1px solid rgba(232,70,42,.35)}
+@media (max-width:520px){#hood{margin-top:28px;padding-top:18px}#hood li{font-size:12px;padding:5px 9px}}

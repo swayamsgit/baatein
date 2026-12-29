@@ -435,6 +435,17 @@ async function handleApi(request, url, env) {
       return json({ state: 'ready', format: exp.format || 'pdf', pdf: btoa(bin) });
     }
 
+    /* Text only: the tapes page asks for the same stock voice the thread uses. */
+    if (path === '/api/say' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const text = (body.text || '').toString();
+      const lang = (body.lang || 'en-IN').toString().replace(/^od-IN$/, 'or-IN');
+      const who = Number(body.who) === 1 ? 1 : 0;
+      if (!text) return json({ error: 'no text' }, 400);
+      const audio = await speakStock(text, lang, env, who);
+      return json({ audio, lang, voice: 'stock' });
+    }
+
     if (path === '/api/digest' && request.method === 'POST') {
       const body = await request.json();
       const said = await digest(body.notes || [], body.toLang || 'en-IN', env);

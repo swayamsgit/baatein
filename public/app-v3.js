@@ -72,6 +72,7 @@ const saveBlob=(action,id,blob)=>new Promise((resolve,reject)=>{
  }
 })
 async function getClip(id){if(!id)return;return clips.get(id)||await saveBlob('get',id).catch(()=>null)}
+const TOUCH=matchMedia('(pointer:coarse)').matches
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('open');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('open'),3500)}
 let onDismiss
 function modal(title,body,cleanup){
@@ -152,7 +153,7 @@ function notesView(){
   if(recording)return
   speaker=i;store('speaker',i)
   document.querySelectorAll('[data-speaker]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.speaker==i))
-  $('hint').textContent='Tap to record in '+L(lang(i))
+  $('hint').textContent=TOUCH?'Tap to record in '+L(lang(i)):'Click to record in '+L(lang(i))
   $('draft').placeholder='Write in '+L(lang(i))+' for '+people[1-i].name+'…'
   $('suggest').innerHTML=[3,4,5].map(k=>`<button type="button" data-k="${k}">${phrase(k,lang(i))}</button>`).join('')
  }
@@ -366,7 +367,7 @@ function recordUI(r,on){
   $('record').title=$('record').getAttribute('aria-label')
   $('record').closest('.composer').classList.toggle('recording',on)
   $('timer').textContent='00:00'
-  $('hint').textContent=on?'Getting the microphone ready…':'Tap to record in '+L(lang(i))
+  $('hint').textContent=on?'Getting the microphone ready…':(TOUCH?'Tap to record in ':'Click to record in ')+L(lang(i))
   $('type').open=false
   document.querySelectorAll('[data-speaker],#gather').forEach(b=>b.disabled=on||(b.id==='gather'&&!thread.length))
  }
@@ -678,7 +679,7 @@ function noticeView(){
     <p class="layoutNote" id="layoutNote" hidden></p></article>`
    const audio=new Audio(blob?URL.createObjectURL(blob):'')
    $('hear').onclick=()=>{if(!blob)return toast('That letter came back without audio.');audio.currentTime=0;audio.play().catch(()=>toast('Tap again to play.'))}
-   $('keep').onclick=()=>{addMessage(0,data.original,data.translated,blob)}
+   $('keep').onclick=()=>{addMessage(0,data.original,data.translated,blob);toast('Kept in the thread, at the top of Voice notes.');setTimeout(()=>{location.hash='#notes'},700)}
    $('keepLayout').onclick=async()=>{
     const btn=$('keepLayout'),note=$('layoutNote'),sleep=ms=>new Promise(r=>setTimeout(r,ms))
     btn.disabled=true;note.hidden=false;note.textContent='Reading the page again, keeping its layout…'
