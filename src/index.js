@@ -5,17 +5,21 @@
  * Each person records once; from then on every note is heard in the
  * listener's language, in the speaker's own cloned voice.
  *
- * Sarvam APIs used:
- *   Saaras v4        POST /speech-to-text   (transcribe the note)
- *   Mayura           POST /translate        (carry it into the other language)
- *   Instant cloning  POST /voices/create    (a voice from 10-15s of speech)
- *                    POST /voices/clone     (that voice speaking the other language)
- *   Bulbul v4 Flash  POST /text-to-speech   (a stock voice when nobody has enrolled)
- *   Sarvam 105B      POST /v2/chat/completions (the thread, gathered into one note)
+ * Sarvam APIs used, each where it does real work:
+ *   Saaras v4            POST /speech-to-text          listen to the note
+ *   Sarvam Translate     POST /translate               carry the meaning across
+ *   Instant Voice Cloning POST /voices/create          a voice from 12 seconds
+ *                         POST /voices/clone           that voice in another language
+ *   Bulbul v4 Flash      POST /text-to-speech          the fallback voice
+ *   Language ID          POST /text-lid                "Auto": work out which language was typed
+ *   Transliteration      POST /transliterate           names left in Latin script, written in the reader's script
+ *   Document AI          POST /doc-ai/v1/job/parse     a letter or a bill, read out and carried across
+ *   Sarvam 105B          POST /v2/chat/completions     the thread gathered into one note
  */
 
 const SARVAM = 'https://api.sarvam.ai';
 const MAX_CLONE_CHARS = 900;
+const INDIC = new Set(['od-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'pa-IN', 'ta-IN', 'te-IN']);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -35,7 +39,15 @@ async function sarvam(path, init, env) {
     ...init,
     headers: { 'api-subscription-key': key(env), ...(init.headers || {}) },
   });
-  const text = await res.text();
+  const buf = await res.arrayBuffer();
+  let text;
+  if (buf.byteLength > 2 && new Uint8Array(buf)[0] === 0x1f && new Uint8Array(buf)[1] === 0x8b) {
+    // Some Document AI endpoints hand back gzip whatever we asked for.
+    const stream = new Response(buf).body.pipeThrough(new DecompressionStream('gzip'));
+    text = await new Response(stream).text();
+  } else {
+    text = new TextDecoder().decode(buf);
+  }
   let data;
   try { data = JSON.parse(text); } catch { data = { raw: text }; }
   if (!res.ok) {
@@ -47,43 +59,113 @@ async function sarvam(path, init, env) {
   return data;
 }
 
-/** Transcribe a note in the language it was spoken in. */
+/** Listen to a note. With no language code Saaras works out the language itself. */
 async function transcribe(file, lang, env) {
   const fd = new FormData();
   fd.append('file', file, file.name || 'note.wav');
   fd.append('model', 'saaras:v4');
   fd.append('mode', 'transcribe');
-  if (lang) fd.append('language_code', lang);
+  if (lang && lang !== 'auto') fd.append('language_code', lang);
   const data = await sarvam('/speech-to-text', { method: 'POST', body: fd }, env);
-  return (data.transcript || '').trim();
+  return {
+    transcript: (data.transcript || '').trim(),
+    language: data.language_code || (lang === 'auto' ? '' : lang),
+  };
 }
 
-/** Transcribe with an explicit Saaras mode (translate hands back English directly). */
-async function transcribeMode(file, lang, mode, env) {
-  const fd = new FormData();
-  fd.append('file', file, file.name || 'note.wav');
-  fd.append('model', 'saaras:v4');
-  fd.append('mode', mode);
-  if (lang) fd.append('language_code', lang);
-  const data = await sarvam('/speech-to-text', { method: 'POST', body: fd }, env);
-  return (data.transcript || '').trim();
+/** Which language is this text? Used when someone types instead of speaking. */
+async function identify(text, env) {
+  const data = await sarvam('/text-lid', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: text.slice(0, 1000) }),
+  }, env);
+  return data.language_code || '';
+}
+
+/**
+ * Language detection that does not get fooled by an Indian name inside English
+ * text: Latin script with an Indic guess means the words are English.
+ */
+async function sourceLang(text, env) {
+  const data = await sarvam('/text-lid', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: text.slice(0, 1000) }),
+  }, env).catch(() => ({}));
+  const code = data.language_code || '';
+  if (data.script_code === 'Latn' && code && code !== 'en-IN') return 'en-IN';
+  return code || 'en-IN';
 }
 
 /** Carry text from one language to the other. */
+/** Break a long letter on sentence ends, so the translate endpoint never truncates. */
+function chunks(text, size = 850) {
+  const parts = [];
+  let rest = text.trim();
+  while (rest.length > size) {
+    let cut = Math.max(rest.lastIndexOf('. ', size), rest.lastIndexOf('\n', size), rest.lastIndexOf('। ', size));
+    if (cut < size * 0.4) cut = size;
+    else cut += 1;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
 async function translate(text, from, to, env) {
   if (!text) return '';
-  if (from === to) return text;
-  const data = await sarvam('/translate', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      input: text,
-      source_language_code: from,
-      target_language_code: to,
-      model: 'sarvam-translate:v1',
-    }),
-  }, env);
-  return (data.translated_text || '').trim();
+  if (srvCode(from || '') === srvCode(to)) return text;
+  const out = [];
+  for (const part of chunks(text)) {
+    if (!part) continue;
+    const data = await sarvam('/translate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        input: part,
+        source_language_code: srvCode(from || 'auto'),
+        target_language_code: srvCode(to),
+        model: 'sarvam-translate:v1',
+      }),
+    }, env);
+    out.push((data.translated_text || '').trim());
+  }
+  return out.filter(Boolean).join(' ').trim();
+}
+
+/**
+ * Names and English words often survive a translation in Latin script, which
+ * reads wrong to someone who only reads Odia. Transliterate the few that are
+ * left, so "Beta" comes out as ବେଟା. At most three, so a note stays quick.
+ */
+async function fixLatinWords(text, toLang, env) {
+  if (!text || !INDIC.has(toLang)) return text;
+  const words = [...new Set((text.match(/\b[A-Za-z][A-Za-z'’]{2,}\b/g) || []))]
+    .filter((w) => w.length < 20 && w !== w.toUpperCase())
+    .slice(0, 3);
+  if (!words.length) return text;
+  let out = text;
+  for (const word of words) {
+    try {
+      const data = await sarvam('/transliterate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          input: word,
+          source_language_code: 'en-IN',
+          target_language_code: toLang,
+          numerals_format: 'native',
+        }),
+      }, env);
+      const replacement = (data.transliterated_text || '').trim();
+      if (replacement && replacement !== word) {
+        out = out.replace(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), replacement);
+      }
+    } catch { /* a missing transliteration is not worth failing a note over */ }
+  }
+  return out;
 }
 
 /** Speak text in a cloned voice, in chunks the endpoint accepts. */
@@ -105,7 +187,7 @@ async function speakInClone(text, lang, voiceId, env) {
     const fd = new FormData();
     fd.append('voice_id', voiceId);
     fd.append('text', chunk);
-    fd.append('language_code', lang);
+    fd.append('language_code', srvCode(lang));
     const data = await sarvam('/voices/clone', { method: 'POST', body: fd }, env);
     const b64 = data.audio_b64 || data.audio;
     if (b64) audios.push(b64);
@@ -113,15 +195,43 @@ async function speakInClone(text, lang, voiceId, env) {
   return audios;
 }
 
+/** Bulbul v4-flash persona per app language. Speakers are model-specific: these
+ *  names are only valid for bulbul:v4-flash, which every spoken line asks for. */
+const STOCK = {
+  0: {
+    'en-IN': 'aparna_en_companion', 'or-IN': 'rashmita_or_companion', 'hi-IN': 'roopa_hi_companion',
+    'bn-IN': 'roopa_bn_conversational', 'ta-IN': 'meenakshi_ta_narration', 'te-IN': 'sravani_te_companion',
+    'mr-IN': 'ishita_mr_conversational', 'kn-IN': 'chaitra_kn_conversation', 'ml-IN': 'anagha_ml_companion',
+    'gu-IN': 'pooja_gu_conversational', 'pa-IN': 'harpreet_pa_narration',
+  },
+  1: {
+    'en-IN': 'dev_en_conversational', 'or-IN': 'niranjan_or_companion', 'hi-IN': 'rahul_hi_conversational',
+    'bn-IN': 'arnab_bn_conversation', 'ta-IN': 'ilango_ta_customer', 'te-IN': 'charan_te_companion',
+    'mr-IN': 'nilesh_mr_conversation', 'kn-IN': 'chetan_kn_conversation', 'ml-IN': 'midhun_ml_companion',
+    'gu-IN': 'bhavik_gu_conversation', 'pa-IN': 'anand_pa_conversation',
+  },
+};
+/** Two different people should never sound like one voice. */
+/* Only these have a bulbul:v4-flash voice; the rest are read as text. */
+const VOICE_CODES = new Set(['en-IN','or-IN','hi-IN','bn-IN','ta-IN','te-IN','mr-IN','kn-IN','ml-IN','gu-IN','pa-IN']);
+const speakerFor = (code, who) => (STOCK[who === 1 ? 1 : 0][code] || STOCK[0]['en-IN']);
+const TTS_MODEL = 'bulbul:v4-flash';
+/* Sarvam spells Odia `od-IN` on every endpoint; the browser and BCP-47 say `or-IN`. */
+const SRV = { 'or-IN': 'od-IN' };
+const srvCode = (code) => SRV[code] || code;
+
 /** A stock Bulbul voice, used before anyone has enrolled their own. */
-async function speakStock(text, lang, env) {
+async function speakStock(text, lang, env, who = 0) {
+  const code = lang === 'auto' ? 'hi-IN' : lang;
+  if (!VOICE_CODES.has(code)) return [];
   const data = await sarvam('/text-to-speech', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       text: text.slice(0, 2400),
-      language_code: lang,
-      model: 'bulbul:v4-flash',
+      language_code: srvCode(code),
+      model: TTS_MODEL,
+      speaker: speakerFor(code, who),
       speech_sample_rate: 22050,
     }),
   }, env);
@@ -137,7 +247,7 @@ async function digest(notes, toLang, env) {
     body: JSON.stringify({
       model: 'sarvam-105b',
       temperature: 0.3,
-      max_tokens: 1600,
+      max_tokens: 5000,
       messages: [
         {
           role: 'system',
@@ -145,21 +255,53 @@ async function digest(notes, toLang, env) {
             'You gather a family voice-note thread into one short spoken update. ' +
             'Write 3 to 5 sentences, warm and plain, as if telling someone what their family said. ' +
             'Keep every fact, date and name exactly as given. No lists, no headings, no emoji. ' +
-            `Write only in the language with BCP-47 code ${toLang}.`,
+            `Write only in the language with BCP-47 code ${toLang}. ` +
+            'Reply with the sentences only, with no analysis before them.',
         },
         { role: 'user', content: lines },
       ],
     }),
   }, env);
-  return (data.choices?.[0]?.message?.content || '').trim();
+  const said = (data.choices?.[0]?.message?.content || '').trim();
+  if (said) return said;
+  /* The model sometimes spends its budget thinking and returns no text. */
+  return notes.slice(-12).map((n) => n.original).join(' ');
+}
+
+/** Read a letter, a bill or a circular: Document AI turns it into text. */
+async function readDocument(file, lang, env) {
+  const fd = new FormData();
+  fd.append('file', file, file.name || 'letter.pdf');
+  if (lang && lang !== 'auto') fd.append('language', lang);
+  fd.append('output_format', 'json');
+  const job = await sarvam('/doc-ai/v1/job/parse', { method: 'POST', body: fd }, env);
+  const id = job.job_id || job.id;
+  if (!id) throw new Error('Document AI did not return a job');
+
+  let status = job.status || 'pending';
+  for (let i = 0; i < 25 && !['completed', 'partially_completed', 'failed', 'rejected'].includes(status); i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const s = await sarvam(`/doc-ai/v1/job/${id}/status`, { method: 'GET' }, env);
+    status = s.status || status;
+  }
+  if (status === 'failed' || status === 'rejected') throw new Error(`Document AI could not read that (${status})`);
+
+  const res = await sarvam(`/doc-ai/v1/job/${id}/results`, { method: 'GET' }, env);
+  const docs = res.documents || res.result?.documents || [];
+  const blocks = docs.flatMap((d) => (d.pages || []).flatMap((pg) => pg.blocks || []));
+  const text = blocks
+    .map((b) => String(b.text || '').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+  if (!text) throw new Error('Document AI read the file but found no text in it');
+  return text.slice(0, 2400);
 }
 
 async function handleApi(request, url, env) {
   const path = url.pathname;
 
-  if (path === '/api/health') {
-    return json({ ok: true, service: 'baatein' });
-  }
+  if (path === '/api/health') return json({ ok: true, service: 'baatein' });
 
   try {
     if (path === '/api/voice' && request.method === 'POST') {
@@ -171,7 +313,7 @@ async function handleApi(request, url, env) {
       const fd = new FormData();
       fd.append('file', file, file.name || 'clip.wav');
       fd.append('name', name);
-      fd.append('language', lang);
+      fd.append('language', lang === 'auto' ? 'hi-IN' : lang);
       const data = await sarvam('/voices/create', { method: 'POST', body: fd }, env);
       const voiceId = data?.data?.voice_id || data?.voice_id;
       return json({ voiceId, referenceText: data?.data?.reference_text || '' });
@@ -182,49 +324,124 @@ async function handleApi(request, url, env) {
       let fromLang;
       let toLang;
       let voiceId = '';
-      let file = null;
-      let english = '';
+      let detected = '';
+      let who = 0;
 
       if (path === '/api/note') {
         const form = await request.formData();
-        file = form.get('file');
-        fromLang = (form.get('fromLang') || 'en-IN').toString();
+        const file = form.get('file');
+        fromLang = (form.get('fromLang') || 'auto').toString();
         toLang = (form.get('toLang') || 'en-IN').toString();
         voiceId = (form.get('voiceId') || '').toString();
+        who = Number(form.get('who')) === 1 ? 1 : 0;
         if (!file) return json({ error: 'no audio' }, 400);
-        if (toLang === 'en-IN' && fromLang !== 'en-IN') {
-          // Saaras can hand back the English directly, so skip the extra hop.
-          original = await transcribeMode(file, fromLang, 'transcribe', env);
-          english = await transcribeMode(file, fromLang, 'translate', env);
-        } else {
-          original = await transcribe(file, fromLang, env);
-        }
+        const heard = await transcribe(file, fromLang, env);
+        original = heard.transcript;
+        detected = heard.language || fromLang;
+        if (fromLang === 'auto') fromLang = detected;
       } else {
         const body = await request.json();
         original = (body.text || '').toString();
-        fromLang = body.fromLang || 'en-IN';
+        fromLang = body.fromLang || 'auto';
         toLang = body.toLang || 'en-IN';
         voiceId = body.voiceId || '';
+        who = Number(body.who) === 1 ? 1 : 0;
+        if (fromLang === 'auto') {
+          detected = await sourceLang(original, env);
+          fromLang = detected || 'en-IN';
+        }
       }
 
       if (!original) {
         return json({ error: 'I did not catch any speech in that. Try again, a little closer to the mic.' }, 422);
       }
-      const translated = english || await translate(original, fromLang, toLang, env);
+
+      const translated = await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env);
       const spoken = translated || original;
       const chunks = voiceId
         ? await speakInClone(spoken, toLang, voiceId, env)
-        : await speakStock(spoken, toLang, env);
+        : await speakStock(spoken, toLang, env, who);
 
-      return json({ original, translated, lang: toLang, audio: chunks, voice: voiceId ? 'clone' : 'stock' });
+      return json({
+        original, translated, lang: toLang, detected,
+        audio: chunks, voice: voiceId ? 'clone' : 'stock',
+      });
+    }
+
+    if (path === '/api/letter' && request.method === 'POST') {
+      const form = await request.formData();
+      const file = form.get('file');
+      const toLang = (form.get('toLang') || 'en-IN').toString();
+      const voiceId = (form.get('voiceId') || '').toString();
+      const name = (form.get('name') || 'letter').toString();
+      const who = Number(form.get('who')) === 1 ? 1 : 0;
+      if (!file) return json({ error: 'no file' }, 400);
+      const original = await readDocument(file, 'auto', env);
+      const srcLang = await sourceLang(original, env);
+      const translated = await fixLatinWords(await translate(original, srcLang, toLang, env), toLang, env);
+      const chunks = voiceId
+        ? await speakInClone(translated, toLang, voiceId, env)
+        : await speakStock(translated, toLang, env, who);
+      return json({ original, translated, lang: toLang, audio: chunks, voice: voiceId ? 'clone' : 'stock', name });
+    }
+
+    /* Document Translation: the same letter, layout kept, in the family's language. */
+    if (path === '/api/translate-doc' && request.method === 'POST') {
+      const form = await request.formData();
+      const file = form.get('file');
+      const toLang = srvCode((form.get('toLang') || 'hi-IN').toString());
+      const fromLang = srvCode((form.get('fromLang') || 'en-IN').toString());
+      if (!file) return json({ error: 'no file' }, 400);
+      const name = (file.name || 'letter.pdf');
+      const job = await sarvam('/translate/document/jobs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          source_language_code: fromLang,
+          target_language_codes: [toLang],
+          original_filename: name,
+          job_name: 'baatein ' + name.slice(0, 40),
+        }),
+      }, env);
+      if (!job.job_id || !job.upload_url) throw new Error('Document Translation did not start');
+      const bytes = await file.arrayBuffer();
+      const put = await fetch(job.upload_url, {
+        method: 'PUT',
+        headers: { 'content-type': file.type || 'application/pdf', 'x-ms-blob-type': 'BlockBlob' },
+        body: bytes,
+      });
+      if (!put.ok) throw new Error('Could not hand the file to Document Translation');
+      await sarvam(`/translate/document/jobs/${job.job_id}/start`, { method: 'POST' }, env);
+      return json({ jobId: job.job_id, toLang });
+    }
+
+    if (path === '/api/translate-doc' && request.method === 'GET') {
+      const jobId = url.searchParams.get('job');
+      const lang = srvCode(url.searchParams.get('lang') || 'hi-IN');
+      if (!jobId) return json({ error: 'no job' }, 400);
+      const live = await sarvam(`/translate/document/jobs/${jobId}/live-status`, { method: 'GET' }, env);
+      const state = String(live.job_state || live.state || '').toLowerCase();
+      if (state === 'failed' || state === 'error') return json({ state: 'failed' });
+      if (state !== 'completed') return json({ state: 'running', progress: live.progress || 0 });
+      await sarvam(`/translate/document/jobs/${jobId}/export?lang=${encodeURIComponent(lang)}`, { method: 'POST' }, env).catch(() => null);
+      const exp = await sarvam(`/translate/document/jobs/${jobId}/export/status?lang=${encodeURIComponent(lang)}`, { method: 'GET' }, env);
+      const es = String(exp.export_state || '').toLowerCase();
+      if (es !== 'completed' || !exp.download_url) return json({ state: 'exporting' });
+      const fileRes = await fetch(exp.download_url);
+      if (!fileRes.ok) throw new Error('Could not download the translated file');
+      const buf = new Uint8Array(await fileRes.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+      return json({ state: 'ready', format: exp.format || 'pdf', pdf: btoa(bin) });
     }
 
     if (path === '/api/digest' && request.method === 'POST') {
       const body = await request.json();
-      const text = await digest(body.notes || [], body.toLang || 'en-IN', env);
+      const said = await digest(body.notes || [], body.toLang || 'en-IN', env);
+      const text = await fixLatinWords(said, body.toLang || 'en-IN', env);
       const chunks = body.voiceId
         ? await speakInClone(text, body.toLang, body.voiceId, env)
-        : await speakStock(text, body.toLang, env);
+        : await speakStock(text, body.toLang, env, Number(body.who) === 1 ? 1 : 0);
       return json({ text, audio: chunks });
     }
 
@@ -237,10 +454,23 @@ async function handleApi(request, url, env) {
   }
 }
 
+const NO_STORE = { 'cache-control': 'no-store, max-age=0' };
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return handleApi(request, url, env);
+    // The app shell and its two scripts change often; serve them fresh so a
+    // cached HTML file and a new script can never disagree.
+    const fresh = { '/app.js': '/app-v3.js', '/language.js': '/language-v3.js' }[url.pathname];
+    if (fresh) {
+      const res = await env.ASSETS.fetch(new URL(fresh, url));
+      return new Response(res.body, { headers: { 'content-type': 'application/javascript; charset=utf-8', ...NO_STORE } });
+    }
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const res = await env.ASSETS.fetch(new URL('/index.html', url));
+      return new Response(res.body, { headers: { 'content-type': 'text/html; charset=utf-8', ...NO_STORE } });
+    }
     return env.ASSETS.fetch(request);
   },
 };

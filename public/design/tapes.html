@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#faf7ef">
+<title>Baatein — Family voice notes</title>
+<link rel="stylesheet" href="player.css"><link rel="icon" href="mark.svg">
+</head>
+<body>
+<header>
+ <button class="brand" aria-label="Baatein home" id="home"><img src="mark.svg" alt="">Baatein</button>
+ <nav>
+  <button id="listen"><i data-i="wave"></i>Voice notes</button>
+  <button class="active" id="tapes" aria-label="All tapes"><i data-i="tape"></i>All tapes</button>
+  <button id="saved" aria-label="Saved"><i data-i="heart"></i>Saved</button>
+ </nav>
+ <div class="account"><button id="settings" class="round" title="Settings" aria-label="Settings"><i data-i="settings"></i></button><button id="profile" title="Your profile" aria-label="Your profile">SM</button></div>
+</header>
+<main>
+ <div class="heading">
+  <h1>Aai <span>&amp;</span> You</h1>
+  <div class="route">Bhubaneswar <svg width="86" height="22" viewBox="0 0 86 22" aria-hidden="true"><path d="M1 12Q18 5 31 11M55 11Q70 18 85 10" stroke="#6a6058" stroke-width="1.4" stroke-dasharray="3 4" fill="none"/><path d="M43 18C40 14 32 10 36 5C38 2 42 4 43 7C46 1 52 3 51 8Q50 12 43 18" fill="#e84424"/></svg>Bengaluru</div>
+ </div>
+ <div class="display">
+  <div class="ribbon left" aria-hidden="true">
+   <svg viewBox="0 0 600 330" preserveAspectRatio="none">
+    <path d="M-20 219 C89 244 208 82 168 44 C124 3 79 135 208 210 C330 281 413 226 382 180 C346 128 271 199 346 257 C406 304 553 205 630 246"/>
+   </svg>
+  </div>
+  <div class="ribbon right" aria-hidden="true">
+   <svg viewBox="0 0 600 330" preserveAspectRatio="none">
+    <path d="M-15 240 C95 277 120 231 215 256 C214 204 102 112 162 64 C192 39 229 65 240 106 C262 43 334 27 343 87 C354 153 255 220 215 256 C337 307 442 56 626 136"/>
+   </svg>
+  </div>
+  <div id="cassette" role="img" aria-label="Tape from Aai"></div>
+ </div>
+ <section class="deck" aria-label="Tape player">
+  <div class="lang" role="group" aria-label="Playback language">
+   <button id="or" lang="en"><span>Odia</span><small>Original</small></button>
+   <button id="en" aria-pressed="true"><i data-i="wave"></i>English</button>
+  </div>
+  <div id="caption" hidden></div>
+  <div class="progress"><time id="now">0:00</time><div class="seek"><div class="bars"></div><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in note"></div><time id="total">0:09</time></div>
+  <div class="controls">
+   <button class="round" id="save" aria-label="Save tape" title="Save tape"><i data-i="heart"></i></button>
+   <button class="round skip" id="prev" aria-label="Previous tape" title="Previous tape"><i data-i="prev"></i></button>
+   <button class="round" id="play" aria-label="Play" title="Play"><i data-i="play"></i></button>
+   <button class="round skip" id="next" aria-label="Next tape" title="Next tape"><i data-i="next"></i></button>
+   <button class="round" id="read" aria-label="Show transcript" title="Show transcript"><i data-i="transcript"></i></button>
+  </div>
+  <button class="primary" id="reply"><i data-i="mic"></i>Reply to Aai</button>
+ </section>
+</main>
+<dialog id="panel" aria-labelledby="modalTitle">
+ <div class="modalHead"><h2 id="modalTitle"></h2><button class="round" aria-label="Close" id="close"><i data-i="close"></i></button></div>
+ <div id="content"></div>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="tape.js"></script><script src="player.js"></script>
+</body>
+</html>

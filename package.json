@@ -9,5 +9,8 @@
   "devDependencies": {
     "wrangler": "^4"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
 }
