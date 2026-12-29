@@ -8,6 +8,13 @@ A voice-note thread for two people who do not share a language. A mother speaks 
 
 Built for the Sarvam AI Year-End Hackathon.
 
+<p align="center">
+  <img src="docs/thread.png" alt="The thread: an Odia note from Ma and an English reply, with both places" width="330">
+  <img src="docs/letter.png" alt="A school fee notice read by Document AI, translated and spoken in Odia" width="330">
+</p>
+
+The thread on the left is the live site: Ma in Bhubaneswar, her son in Bengaluru, each note kept in both languages. On the right, a photographed school fee notice read by Document AI and spoken back in Odia, in the family voice.
+
 ## What it does
 
 - **Two-person thread.** Each person picks a name, a language and records twelve seconds of consent and speech. The clip becomes a cloned voice.
