@@ -98,6 +98,66 @@ async function sourceLang(text, env) {
   return code || 'en-IN';
 }
 
+/**
+ * Family notes are often typed in Latin letters: "aji office re meeting karibi".
+ * The language detector calls that English, and an English target then hands the
+ * Odia straight back, so the reader hears gibberish. Ask the model to carry it
+ * into English when that happens. Anything already in English comes back as is.
+ */
+async function romanToEnglish(text, env) {
+  try {
+    const data = await sarvam('/v2/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'sarvam-105b',
+        temperature: 0.1,
+        max_tokens: 2000,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are given a family voice note. It may be English, or it may be Odia, Hindi, Bengali, ' +
+              'Tamil, Telugu, Kannada, Malayalam, Gujarati or Punjabi written in Latin letters. ' +
+              'If it is English, repeat it unchanged. If it is an Indian language, give its meaning in ' +
+              'natural spoken English, keeping names and places as they sound. ' +
+              'Reply with the note only: no quotes, no explanation.',
+          },
+          { role: 'user', content: text.slice(0, 1200) },
+        ],
+      }),
+    }, env);
+    const said = deMark(String(data?.choices?.[0]?.message?.content || '').trim());
+    /* A short answer to a long note is a truncated one, not a translation. */
+    const sound = (out) => out && out.length >= Math.min(12, text.length * 0.5);
+    if (sound(said) && said !== text) return said;
+    /* Handed back untouched: it is English, and there is nothing to carry. */
+    if (said === text) return '';
+    /* It came back untouched, which means the model read it as English. Say it plainly. */
+    const again = await sarvam('/v2/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'sarvam-105b',
+        temperature: 0.1,
+        max_tokens: 2000,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'This note is an Indian language written in Latin letters, most often Odia or Hindi. ' +
+              'Give its meaning in natural spoken English, keeping names and places as they sound. ' +
+              'Reply with the English only: no quotes, no explanation.',
+          },
+          { role: 'user', content: text.slice(0, 1200) },
+        ],
+      }),
+    }, env).catch(() => null);
+    const last = deMark(String(again?.choices?.[0]?.message?.content || '').trim());
+    return sound(last) ? last : '';
+  } catch { return ''; }
+}
+
 /** Carry text from one language to the other. */
 /** Break a long letter on sentence ends, so the translate endpoint never truncates. */
 function chunks(text, size = 850) {
@@ -146,8 +206,8 @@ async function fixLatinWords(text, toLang, env) {
     .filter((w) => w.length < 20 && w !== w.toUpperCase())
     .slice(0, 3);
   if (!words.length) return text;
-  let out = text;
-  for (const word of words) {
+  /* One round trip for all of them: three in a row cost a second of the note. */
+  const pairs = await Promise.all(words.map(async (word) => {
     try {
       const data = await sarvam('/transliterate', {
         method: 'POST',
@@ -159,11 +219,14 @@ async function fixLatinWords(text, toLang, env) {
           numerals_format: 'native',
         }),
       }, env);
-      const replacement = (data.transliterated_text || '').trim();
-      if (replacement && replacement !== word) {
-        out = out.replace(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), replacement);
-      }
-    } catch { /* a missing transliteration is not worth failing a note over */ }
+      return [word, (data.transliterated_text || '').trim()];
+    } catch { return [word, '']; /* a missing transliteration is not worth failing a note over */ }
+  }));
+  let out = text;
+  for (const [word, replacement] of pairs) {
+    if (replacement && replacement !== word) {
+      out = out.replace(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), replacement);
+    }
   }
   return out;
 }
@@ -181,18 +244,16 @@ async function speakInClone(text, lang, voiceId, env) {
     chunks.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();
   }
-  const audios = [];
-  for (const chunk of chunks) {
-    if (!chunk) continue;
+  /* Chunks are independent, so they are asked for together and stitched in order. */
+  const parts = await Promise.all(chunks.filter(Boolean).map(async (chunk) => {
     const fd = new FormData();
     fd.append('voice_id', voiceId);
     fd.append('text', chunk);
     fd.append('language_code', srvCode(lang));
     const data = await sarvam('/voices/clone', { method: 'POST', body: fd }, env);
-    const b64 = data.audio_b64 || data.audio;
-    if (b64) audios.push(b64);
-  }
-  return audios;
+    return data.audio_b64 || data.audio || '';
+  }));
+  return parts.filter(Boolean);
 }
 
 /** Bulbul v4-flash persona per app language. Speakers are model-specific: these
@@ -222,7 +283,8 @@ const srvCode = (code) => SRV[code] || code;
 
 /** A stock Bulbul voice, used before anyone has enrolled their own. */
 async function speakStock(text, lang, env, who = 0) {
-  const code = (lang === 'auto' ? 'hi-IN' : lang).replace(/^od-IN$/, 'or-IN');
+  const base = (lang === 'auto' ? 'hi-IN' : String(lang || 'en-IN'));
+  const code = (/^[a-z]{2}$/i.test(base) ? base.toLowerCase() + '-IN' : base).replace(/^od-IN$/, 'or-IN');
   if (!VOICE_CODES.has(code)) return [];
   const data = await sarvam('/text-to-speech', {
     method: 'POST',
@@ -332,11 +394,13 @@ async function handleApi(request, url, env) {
       let voiceId = '';
       let detected = '';
       let who = 0;
+      let wasAuto = false;
 
       if (path === '/api/note') {
         const form = await request.formData();
         const file = form.get('file');
         fromLang = (form.get('fromLang') || 'auto').toString();
+        wasAuto = fromLang === 'auto';
         toLang = (form.get('toLang') || 'en-IN').toString();
         voiceId = (form.get('voiceId') || '').toString();
         who = Number(form.get('who')) === 1 ? 1 : 0;
@@ -349,6 +413,7 @@ async function handleApi(request, url, env) {
         const body = await request.json();
         original = (body.text || '').toString();
         fromLang = body.fromLang || 'auto';
+        wasAuto = fromLang === 'auto';
         toLang = body.toLang || 'en-IN';
         voiceId = body.voiceId || '';
         who = Number(body.who) === 1 ? 1 : 0;
@@ -362,7 +427,16 @@ async function handleApi(request, url, env) {
         return json({ error: 'I did not catch any speech in that. Try again, a little closer to the mic.' }, 422);
       }
 
-      const translated = deMark(await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env));
+      /* Latin letters and an English target: the detector cannot tell romanised
+         Odia from English, so the model decides, and only here. */
+      const latinOnly = !/[\u0900-\u0DFF]/.test(original);
+      let translated;
+      if (wasAuto && srvCode(fromLang) === 'en-IN' && srvCode(toLang) === 'en-IN' && latinOnly) {
+        const carried = await romanToEnglish(original, env);
+        translated = carried || original;
+      } else {
+        translated = deMark(await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env));
+      }
       const spoken = translated || original;
       const chunks = voiceId
         ? await speakInClone(spoken, toLang, voiceId, env)
