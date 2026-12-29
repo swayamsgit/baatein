@@ -51,7 +51,8 @@ async function apiNote(i,{blob,text}){
 const html=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const pref=(key,d)=>{try{return JSON.parse(localStorage.getItem('baatein.'+key))??d}catch{return d}}
 const store=(key,v)=>{try{localStorage.setItem('baatein.'+key,JSON.stringify(v))}catch{}}
-let people=pref('people',[{name:'Ma',lang:'or'},{name:'You',lang:'en'}])
+let people=pref('people',[{name:'Ma',lang:'or',place:'Bhubaneswar'},{name:'You',lang:'en',place:'Bengaluru'}])
+const place=i=>people[i]?.place||(i?'Bengaluru':'Bhubaneswar')
 const who=i=>html(people[i].name),lang=i=>people[i].lang,L=c=>(allLangs[c]||langs[c])[0]
 const time=sec=>String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')
 const stamp=()=>new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
@@ -116,7 +117,7 @@ function wings(){
  return [0,1].map(i=>`<div class="wing side${i}"><svg class="line" viewBox="0 0 340 250" preserveAspectRatio="none" aria-hidden="true"><path d="${i?'M92 69 C56 145 112 196 196 232 C188 210 133 168 163 145 C180 131 202 148 203 169 C217 132 257 136 254 166 C250 195 207 222 196 232 Q267 244 360 149':'M-8 149 C60 206 113 96 65 86 C17 76 54 210 164 191 Q229 179 264 82'}"/></svg><button class="paperTape" data-side="${i}" aria-label="Play latest note from ${who(i)}">${tape(i,people[i].name)}</button></div>`).join('')
 }
 const heart='<svg width="73" height="20" viewBox="0 0 86 22" aria-hidden="true"><path d="M1 12Q18 5 31 11M55 11Q70 18 85 10" stroke="#6a6058" stroke-width="1.5" stroke-dasharray="3 4" fill="none"/><path d="M43 18C40 14 32 10 36 5C38 2 42 4 43 7C46 1 52 3 51 8Q50 12 43 18" fill="#e84424"/></svg>'
-function heading(){return `<h1>${who(0)} <em>&amp;</em> ${who(1)}</h1><div class="pair">${L(lang(0))} ${heart} ${L(lang(1))}</div>`}
+function heading(){return `<h1>${who(0)} <em>&amp;</em> ${who(1)}</h1><div class="pair">${L(lang(0))} ${heart} ${L(lang(1))}</div><div class="places">${place(0)} ${heart} ${place(1)}</div>`}
 function chips(selected,id='chips'){
  return `<div class="chips" id="${id}" role="group" aria-label="Who speaks next?">${[1,0].map(i=>`<button data-speaker="${i}" aria-pressed="${selected===i}">${mascot(i)}${who(i)}</button>`).join('')}</div>`
 }
@@ -317,6 +318,7 @@ function setupView(){
  <section class="person side${i}">
  <div class="personHead">${mascot(i)}<h2>${labelSpeaker(i)}</h2>${tape(i,labelSpeaker(i),1)}</div>
  <div class="fields"><label>Name<input id="name${i}" maxlength="16" value="${who(i)}" placeholder="${labelSpeaker(i)}" autocomplete="off"></label>
+ <label>Place<input id="place${i}" maxlength="24" value="${place(i)}" placeholder="City" autocomplete="off"></label>
  <label>Language<span class="select"><select id="lang${i}">${pickCodes.map(k=>'<option value="'+k+'" '+(lang(i)===k?'selected':'')+'>'+L(k)+(VOICE.has(k)?'':' · text only')+'</option>').join('')}</select>${arrow}</span></label></div>
  <div class="consent"><strong>Read aloud to give your consent</strong><p id="consent${i}" lang="${lang(i)}">${langs[lang(i)][1]}</p></div>
  <button class="enroll outline" type="button" id="enroll${i}">${ico('mic')}Record 12 seconds</button>
@@ -348,7 +350,7 @@ function setupView(){
  }
  $('setupForm').onsubmit=e=>{
   e.preventDefault();if(recording)return
-  const updated=people.map((_,i)=>({name:$('name'+i).value.trim()||labelSpeaker(i),lang:$('lang'+i).value}))
+  const updated=people.map((_,i)=>({name:$('name'+i).value.trim()||labelSpeaker(i),lang:$('lang'+i).value,place:$('place'+i).value.trim()||place(i)}))
   const changed=updated.some((p,i)=>p.lang!==lang(i))
   function apply(){
    people=updated

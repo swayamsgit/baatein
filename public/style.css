@@ -403,3 +403,13 @@ main > section{animation:viewIn .42s cubic-bezier(.2,.7,.3,1) both}
 
 .voiceNote{margin:10px auto 0;max-width:380px;text-align:center;font:400 12.5px/1.55 var(--sans,system-ui);color:#8a8279}
 .voiceNote a{color:#e8462a;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;white-space:nowrap}
+
+/* two people, two places: the reason the product exists, visible at a glance */
+.places{margin-top:2px;text-align:center;font:600 12px/1.4 var(--sans,system-ui);letter-spacing:.12em;text-transform:uppercase;color:#9a9188}
+.places svg{width:11px;height:11px;vertical-align:-1px;margin:0 6px;color:#e8462a}
+
+/* three fields per person: two on the first row, language full width below */
+.person .fields{flex-wrap:wrap;gap:10px 12px}
+.person .fields label{flex:1 1 calc(50% - 6px);min-width:0}
+.person .fields label:nth-child(3){flex:1 1 100%}
+.person .fields input,.person .fields select{width:100%}
