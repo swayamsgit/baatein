@@ -686,6 +686,7 @@ function noticeView(){
  <form id="noticeForm">
  <label class="drop" id="drop"><input type="file" id="docFile" accept="image/*,application/pdf" hidden>
  <i>${icon('doc')}</i><strong id="docName">Choose a photo or a PDF</strong><span>Read by Document AI</span></label>
+ <button type="button" class="sampleLetter" id="sampleLetter">No letter handy? Use a sample school notice</button>
  <div class="fields"><label>Read it in<span class="select"><select id="toLang">${['or','hi','en','bn','ta','te','mr','kn','ml','gu','pa'].map(k=>'<option value="'+k+'" '+(nl===k?'selected':'')+'>'+L(k)+'</option>').join('')}</select>${arrow}</span></label></div>
  <button class="primary" id="read" type="submit" disabled>${ico('wave')}Read it aloud</button>
  </form>
@@ -700,6 +701,17 @@ function noticeView(){
   $('drop').classList.toggle('has',!!file)
   read.disabled=!file
   if(!file)out.hidden=true
+ }
+ $('sampleLetter').onclick=async()=>{
+  const btn=$('sampleLetter');btn.disabled=true;btn.textContent='Fetching the sample…'
+  try{
+   const r=await fetch('sample-letter.pdf');if(!r.ok)throw new Error()
+   const blob=await r.blob()
+   file=new File([blob],'sample-school-notice.pdf',{type:'application/pdf'})
+   $('docName').textContent=file.name;$('drop').classList.add('has');read.disabled=false;out.hidden=true
+   btn.textContent='Use another letter'
+  }catch{toast('That sample did not load. Choose your own file instead.');btn.textContent='No letter handy? Use a sample school notice'}
+  btn.disabled=false
  }
  $('toLang').onchange=e=>{store('noticeLang',e.target.value);if(!out.hidden)out.hidden=true}
  $('noticeForm').onsubmit=async e=>{

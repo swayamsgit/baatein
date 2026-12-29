@@ -239,6 +239,9 @@ async function speakStock(text, lang, env, who = 0) {
 }
 
 /** The whole thread, gathered into one short note in the listener's language. */
+/** Sarvam sometimes returns markdown emphasis in plain text; letters should read clean. */
+const deMark = (s) => String(s || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\*\*/g, '').replace(/(^|\s)__(.+?)__(?=\s|$)/g, '$1$2').replace(/^\s*#+\s*/gm, '').trim()
+
 const LANG_NAME = {'or-IN':'Odia','hi-IN':'Hindi','en-IN':'English','bn-IN':'Bengali','ta-IN':'Tamil','te-IN':'Telugu','mr-IN':'Marathi','kn-IN':'Kannada','ml-IN':'Malayalam','gu-IN':'Gujarati','pa-IN':'Punjabi','as-IN':'Assamese','ur-IN':'Urdu','ne-IN':'Nepali','sa-IN':'Sanskrit','kok-IN':'Konkani','ks-IN':'Kashmiri','sd-IN':'Sindhi','brx-IN':'Bodo','mni-IN':'Manipuri','doi-IN':'Dogri','sat-IN':'Santali','mai-IN':'Maithili'}
 const langName = (code) => LANG_NAME[(code||'').replace(/^od-IN$/,'or-IN')] || code
 
@@ -359,7 +362,7 @@ async function handleApi(request, url, env) {
         return json({ error: 'I did not catch any speech in that. Try again, a little closer to the mic.' }, 422);
       }
 
-      const translated = await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env);
+      const translated = deMark(await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env));
       const spoken = translated || original;
       const chunks = voiceId
         ? await speakInClone(spoken, toLang, voiceId, env)
@@ -381,7 +384,7 @@ async function handleApi(request, url, env) {
       if (!file) return json({ error: 'no file' }, 400);
       const original = await readDocument(file, 'auto', env);
       const srcLang = await sourceLang(original, env);
-      const translated = await fixLatinWords(await translate(original, srcLang, toLang, env), toLang, env);
+      const translated = deMark(await fixLatinWords(await translate(original, srcLang, toLang, env), toLang, env));
       const chunks = voiceId
         ? await speakInClone(translated, toLang, voiceId, env)
         : await speakStock(translated, toLang, env, who);
@@ -452,7 +455,7 @@ async function handleApi(request, url, env) {
     if (path === '/api/digest' && request.method === 'POST') {
       const body = await request.json();
       const said = await digest(body.notes || [], body.toLang || 'en-IN', env);
-      const text = await fixLatinWords(said, body.toLang || 'en-IN', env);
+      const text = deMark(await fixLatinWords(said, body.toLang || 'en-IN', env));
       const chunks = body.voiceId
         ? await speakInClone(text, body.toLang, body.voiceId, env)
         : await speakStock(text, body.toLang, env, Number(body.who) === 1 ? 1 : 0);
