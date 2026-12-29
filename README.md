@@ -7,7 +7,9 @@ Baatein is a voice-note thread for two people who don't share a language. A moth
 Sarvam's Instant Voice Cloning is cross-lingual: a voice cloned from a short clip can speak a language the speaker never spoke. That is the whole trick, and it is why this works at all.
 
 - Live: https://baatein.swayamsdeep444.workers.dev
+- Demo, 46 seconds: https://baatein.swayamsdeep444.workers.dev/demo.mp4
 - Track: Call Family More, Sarvam Year-End Hackathon 2026
+- Licence: MIT
 
 ## What it does
 
