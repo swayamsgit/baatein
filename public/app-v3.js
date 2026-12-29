@@ -536,7 +536,7 @@ function liveView(){
  <div class="air">${wave(25)}<div class="radio">${ico('radio')}</div>${wave(25,2)}</div>
  ${chips(turn,'liveChips')}<div class="pair" id="direction"></div>
  <div class="actions"><button id="tryLive" class="primary">${ico('play')}Hear a sample call</button></div>
- <p class="liveCaption">Two turns in Sarvam’s voices: she speaks Odia, you hear it in English, then the other way. No microphone needed.</p>
+ <p class="liveCaption">Two turns in Sarvam’s voices: ${who(0)} speaks ${L(lang(0))}, ${who(1)} hears it in ${L(lang(1))}, then the other way. No microphone needed.</p>
  <div class="actions"><button id="start" class="outline">${ico('mic')}Start listening</button><time id="liveTimer">00:00</time></div>
  <p id="liveInfo" role="status"></p>
  <div id="lines" aria-live="polite"></div></section>`
