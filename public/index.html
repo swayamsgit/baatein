@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Baatein — say it in your language, hear it in theirs</title>
+<meta name="description" content="A voice-note thread between two people who don't share a language. You speak Odia, they hear English, in your own voice." />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="grain"></div>
+
+<header class="top">
+  <div class="mark">
+    <span class="mark-deva">बातें</span>
+    <h1>Baatein</h1>
+  </div>
+  <p class="tagline">Say it in your language. They hear it in theirs. In your own voice.</p>
+</header>
+
+<main>
+  <section id="setup" class="card setup">
+    <div class="setup-head">
+      <h2>Two voices, two languages</h2>
+      <p>Each of you records twelve seconds, once. After that every note is heard in the listener's language, in the speaker's own voice.</p>
+    </div>
+
+    <div class="people">
+      <article class="person" data-who="a">
+        <div class="person-top">
+          <span class="dot dot-a"></span>
+          <input class="who" id="name-a" maxlength="24" placeholder="You" aria-label="Your name" />
+        </div>
+        <label class="lang">You speak
+          <select id="lang-a">
+            <option value="od-IN" selected>Odia</option>
+            <option value="hi-IN">Hindi</option>
+            <option value="en-IN">English</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="te-IN">Telugu</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="pa-IN">Punjabi</option>
+          </select>
+        </label>
+        <p class="script" id="script-a">Read this aloud: “I agree to my voice being cloned for Baatein. This is my own voice, and I am recording it myself.”</p>
+        <button class="btn ghost enroll" id="enroll-a">Record 12 seconds</button>
+        <p class="status" id="status-a"></p>
+      </article>
+
+      <article class="person" data-who="b">
+        <div class="person-top">
+          <span class="dot dot-b"></span>
+          <input class="who" id="name-b" maxlength="24" placeholder="Ma" aria-label="Their name" />
+        </div>
+        <label class="lang">They speak
+          <select id="lang-b">
+            <option value="en-IN" selected>English</option>
+            <option value="od-IN">Odia</option>
+            <option value="hi-IN">Hindi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="te-IN">Telugu</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="pa-IN">Punjabi</option>
+          </select>
+        </label>
+        <p class="script" id="script-b">Read this aloud: “I agree to my voice being cloned for Baatein. This is my own voice, and I am recording it myself.”</p>
+        <button class="btn ghost enroll" id="enroll-b">Record 12 seconds</button>
+        <p class="status" id="status-b"></p>
+      </article>
+    </div>
+
+    <button class="btn primary" id="start">Open the thread</button>
+    <p class="fine">Cloning only works on a voice you own or have permission to use. The clip goes to Sarvam to build the voice; the voice lives in their account, not in this page. Nothing here is stored on a server: the thread lives in this browser.</p>
+  </section>
+
+  <nav id="tabs" class="tabs hidden" role="tablist">
+    <button class="tab active" data-tab="thread" role="tab">Voice notes</button>
+    <button class="tab" data-tab="live" role="tab">Live</button>
+  </nav>
+
+  <section id="thread" class="card thread hidden">
+    <div class="thread-head">
+      <div>
+        <h2 id="thread-title">Baatein</h2>
+        <p class="thread-sub" id="thread-sub"></p>
+      </div>
+      <button class="btn tiny" id="reset">Reset</button>
+    </div>
+
+    <div class="messages" id="messages">
+      <p class="empty" id="empty">Nobody has said anything yet. Record the first note.</p>
+    </div>
+
+    <div class="composer">
+      <div class="who-switch" role="tablist" aria-label="Who is speaking">
+        <button class="chip active" data-speaker="a" role="tab">You</button>
+        <button class="chip" data-speaker="b" role="tab">Them</button>
+      </div>
+      <div class="record-row">
+        <button class="mic" id="mic" aria-label="Record a note">
+          <span class="mic-dot"></span>
+          <span id="mic-label">Tap to talk</span>
+        </button>
+        <span class="timer" id="timer">0:00</span>
+      </div>
+      <p class="hint" id="hint">Up to 30 seconds. Tap to start, tap to send.</p>
+
+      <details class="typed">
+        <summary>Or type it instead</summary>
+        <div class="typed-row">
+          <input id="typed-text" placeholder="Type in either language…" maxlength="600" />
+          <button class="btn" id="typed-send">Send</button>
+        </div>
+        <p class="hint" id="typed-hint">It is carried over and spoken in the same voice.</p>
+      </details>
+    </div>
+  </section>
+
+  <section id="live" class="card live hidden">
+    <h2>Live, while the call is happening</h2>
+    <p class="thread-sub">Put the phone on speaker next to you. Baatein listens, and says each sentence back in the other person's language, in the speaker's own voice. Sentence by sentence, a beat behind, like an interpreter.</p>
+    <div class="live-row">
+      <button class="btn primary" id="live-btn">Start listening</button>
+      <span class="timer" id="live-timer">0:00</span>
+    </div>
+    <p class="hint" id="live-hint">Nothing is recorded to a server. Each sentence is heard and answered, then dropped.</p>
+    <div class="live-lines" id="live-lines"></div>
+  </section>
+
+  <section id="digest" class="card digest hidden">
+    <h2>The whole thread, in one note</h2>
+    <p class="thread-sub">Sarvam 105B gathers everything said and reads it back in the voice of whoever spoke last.</p>
+    <div class="live-row">
+      <button class="btn primary" id="digest-btn">Gather it</button>
+      <button class="btn" id="export-btn">Download transcript</button>
+    </div>
+    <p class="digest-text" id="digest-text"></p>
+  </section>
+</main>
+
+<footer>
+  <p>Built with Sarvam: Saaras listens, Mayura carries the meaning, Instant Voice Cloning speaks it in the speaker's own voice, Bulbul covers the fallback, Sarvam 105B gathers the thread.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
