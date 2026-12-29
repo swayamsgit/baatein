@@ -6,7 +6,7 @@ Baatein is a voice-note thread for two people who don't share a language. A moth
 
 Sarvam's Instant Voice Cloning is cross-lingual: a voice cloned from a short clip can speak a language the speaker never spoke. That is the whole trick, and it is why this works at all.
 
-- Live: https://baatein-app.pages.dev
+- Live: https://baatein-app.pages.dev (mirror: https://baatein.swayamsdeep444.workers.dev)
 - Demo (1 min 57 s, screen-recorded on the live site): https://baatein-app.pages.dev/demo.mp4
 - Track: Call Family More, Sarvam Year-End Hackathon 2026
 
@@ -16,19 +16,25 @@ Sarvam's Instant Voice Cloning is cross-lingual: a voice cloned from a short cli
 2. **A note.** You speak for up to thirty seconds in your language. Baatein transcribes it, carries the meaning into the other person's language, and speaks that version in your cloned voice.
 3. **Both texts, always.** Every note keeps what was said and what was heard, and you can swap the bubble between them with one tap. The spoken version plays first, because that is the point.
 4. **Live.** While a call is happening on speaker, Baatein listens in six-second turns and says each sentence back in the other language, in the speaker's voice, a beat behind, the way an interpreter works.
-5. **The whole thread, in one note.** Sarvam 105B gathers everything said into a few spoken sentences, in the voice of whoever spoke last. Every note can also be exported as a transcript in both languages.
+5. **A letter, read out.** Photograph a school note, a bill or a government letter. Document AI reads the page, Sarvam Translate carries it into the family's language, and it is spoken in the cloned voice. A second button keeps the layout: Document Translation returns the same page as a PDF with its tables and spacing intact.
+6. **The whole thread, in one note.** Sarvam 105B gathers everything said into a few spoken sentences, in the voice of whoever spoke last. Every note can also be exported as a transcript in both languages.
+
+Twenty-three Indian languages are offered across the app, from Odia and Bengali to Kashmiri and Manipuri; eleven of them have a Bulbul voice, and the rest are read as text so nothing is silently dropped.
 
 ## How it is built
 
 A single Cloudflare Worker serves the page and proxies every Sarvam call, so the API key never reaches the browser. There is no database: the thread and the two voice IDs live in the browser's local storage, and audio is never stored on a server.
 
 ```
-public/            the whole front end (one page, one script, one stylesheet)
+public/              the whole front end, and the Worker that Pages runs
   index.html
-  app.js           recording, WAV encoding, thread, live turns, playback
-  styles.css       design tokens at the top, components below
-src/index.js       the Worker: /api/voice, /api/note, /api/note-text, /api/digest
-test/local.mjs     a headless run of the pipeline against the real API
+  app-v3.js          recording, WAV encoding, thread, live turns, playback (served as app.js)
+  style.css          design tokens at the top, components below
+  _worker.js         the API proxy Pages runs: /api/voice, /api/note, /api/note-text,
+                     /api/letter, /api/translate-doc, /api/say, /api/digest
+  tapes.html         the tape player view
+src/index.js         the same Worker for the standalone deploy, with the shell served no-store
+test/local.mjs       a headless run of the pipeline against the real API
 ```
 
 ### Sarvam products used
@@ -36,10 +42,12 @@ test/local.mjs     a headless run of the pipeline against the real API
 | Product | Where | What for |
 | --- | --- | --- |
 | Saaras v4 | `POST /speech-to-text` | transcribes the note; `mode=translate` hands back English directly when the listener reads English |
-| Sarvam Translate | `POST /translate` | carries the text between any two of the eleven languages |
+| Sarvam Translate | `POST /translate` | carries the text between any two of the twenty-three languages offered |
 | Instant Voice Cloning | `POST /voices/create`, `POST /voices/clone` | builds the voice once, then speaks the other language in it |
 | Bulbul v4 Flash | `POST /text-to-speech` | the fallback voice when someone has not enrolled their own |
-| Sarvam 105B | `POST /v2/chat/completions` | gathers the thread into one spoken note |
+| Document AI | `POST /doc-ai/v1/job/parse` | reads a photographed letter into text |
+| Document Translation | `POST /translate/document/jobs` and its live-status and export steps | returns the same page translated with its layout kept |
+| Sarvam 105B | `POST /v2/chat/completions` | gathers the thread into one spoken note, and carries notes typed in Latin letters into English |
 
 Audio in: any browser mic, encoded to 16 kHz mono WAV in the page. Audio out: WAV from Sarvam, played back in the page.
 
