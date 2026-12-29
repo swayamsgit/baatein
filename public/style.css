@@ -402,4 +402,4 @@ main > section{animation:viewIn .42s cubic-bezier(.2,.7,.3,1) both}
 .liveCaption{margin:2px auto 14px;max-width:420px;text-align:center;font:400 13.5px/1.55 var(--sans,system-ui);color:#6d665e}
 
 .voiceNote{margin:10px auto 0;max-width:380px;text-align:center;font:400 12.5px/1.55 var(--sans,system-ui);color:#8a8279}
-.voiceNote a{color:#e8462a;text-decoration:none;border-bottom:1px solid rgba(232,70,42,.35)}
+.voiceNote a{color:#e8462a;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;white-space:nowrap}
