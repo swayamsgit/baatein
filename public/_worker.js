@@ -470,7 +470,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return handleApi(request, url, env);
     const fresh = { '/app.js': '/app-v3.js', '/language.js': '/language-v3.js' }[url.pathname];
-    if (fresh) return env.ASSETS.fetch(new URL(fresh, url));
+    if (fresh) {
+      const target = new URL(fresh, url);
+      target.search = url.search; // keep ?v= so a bump actually reaches the browser
+      return env.ASSETS.fetch(new Request(target.toString(), request));
+    }
     return env.ASSETS.fetch(request);
   },
 };

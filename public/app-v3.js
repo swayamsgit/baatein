@@ -305,6 +305,12 @@ function setupView(){
  $('main').innerHTML=`<section class="welcome">
  <div class="word"><span lang="hi">बातें</span><h1><img alt="" src="mark.svg">Baatein</h1></div>
  <p class="tagline">Say it in your language. They hear it in theirs. In your own voice.</p>
+ <div class="heroDemo" id="heroDemo">
+  <div class="hdLine"><span class="hdWho">Ma · Odia</span><p lang="or">ଧନ, ତୁ ଖାଇଲୁଣି? ଆଜି ସକାଳେ ତୋ ପସନ୍ଦର ପିଠା କରିଛି।</p></div>
+  <div class="hdLine you"><span class="hdWho">You · English</span><p>Did you eat, dear? I made your favourite pitha this morning.</p></div>
+  <p class="hdCaption">One note, two languages. Ma said it in Odia; you read and hear it in English, and she gets yours in Odia.</p>
+  <button type="button" class="hdPlay" id="heroPlay">${ico('play')}Hear the same note both ways</button>
+ </div>
  <form id="setupForm"><div class="cards">${[1,0].map(i=>`
  <section class="person side${i}">
  <div class="personHead">${mascot(i)}<h2>${labelSpeaker(i)}</h2>${tape(i,labelSpeaker(i),1)}</div>
@@ -325,6 +331,18 @@ function setupView(){
   $('name'+i).oninput=()=>{samples[i]=null;status(i,'Optional · Use a stock voice')}
   $('enroll'+i).onclick=()=>recording?cancelRecording():beginRecording('setup',i)
   if(samples[i])ready(i)
+ }
+ $('heroPlay').onclick=async()=>{
+  const btn=$('heroPlay'),say=async(text,code)=>{
+   const r=await fetch('/api/say',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,lang:code,who:code==='od-IN'?1:0})})
+   const d=await r.json();if(!d.audio||!d.audio.length)throw new Error('no audio')
+   const url=URL.createObjectURL(b64Blob(d.audio[0]))
+   await new Promise(res=>{const a=new Audio(url);a.onended=res;a.onerror=res;a.play().catch(res)})
+  }
+  btn.disabled=true;const was=btn.innerHTML;btn.innerHTML='Playing…'
+  try{await say('ଧନ, ତୁ ଖାଇଲୁଣି? ଆଜି ସକାଳେ ତୋ ପସନ୍ଦର ପିଠା କରିଛି।','od-IN');await say('Did you eat, dear? I made your favourite pitha this morning.','en-IN')}
+  catch(e){toast('That did not play. Try once more.')}
+  btn.disabled=false;btn.innerHTML=was
  }
  $('setupForm').onsubmit=e=>{
   e.preventDefault();if(recording)return
