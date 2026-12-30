@@ -231,10 +231,11 @@ async function fixLatinWords(text, toLang, env) {
   return out;
 }
 
-/** Speak text in a cloned voice, in chunks the endpoint accepts. */
-async function speakInClone(text, lang, voiceId, env) {
+/** The endpoint takes about 900 characters at a time; a long letter is cut on a
+ *  sentence end so each piece can be spoken while the next one is still being made. */
+function cloneChunks(text) {
   const chunks = [];
-  let rest = text;
+  let rest = String(text || '');
   while (rest.length && chunks.length < 8) {
     let cut = Math.min(rest.length, MAX_CLONE_CHARS);
     if (cut < rest.length) {
@@ -244,15 +245,23 @@ async function speakInClone(text, lang, voiceId, env) {
     chunks.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();
   }
+  return chunks.filter(Boolean);
+}
+
+/** One piece of text, in a cloned voice. */
+async function speakCloneChunk(chunk, lang, voiceId, env) {
+  const fd = new FormData();
+  fd.append('voice_id', voiceId);
+  fd.append('text', chunk);
+  fd.append('language_code', srvCode(lang));
+  const data = await sarvam('/voices/clone', { method: 'POST', body: fd }, env);
+  return data.audio_b64 || data.audio || '';
+}
+
+/** Speak text in a cloned voice, in chunks the endpoint accepts. */
+async function speakInClone(text, lang, voiceId, env) {
   /* Chunks are independent, so they are asked for together and stitched in order. */
-  const parts = await Promise.all(chunks.filter(Boolean).map(async (chunk) => {
-    const fd = new FormData();
-    fd.append('voice_id', voiceId);
-    fd.append('text', chunk);
-    fd.append('language_code', srvCode(lang));
-    const data = await sarvam('/voices/clone', { method: 'POST', body: fd }, env);
-    return data.audio_b64 || data.audio || '';
-  }));
+  const parts = await Promise.all(cloneChunks(text).map((chunk) => speakCloneChunk(chunk, lang, voiceId, env)));
   return parts.filter(Boolean);
 }
 
@@ -460,21 +469,53 @@ async function handleApi(request, url, env) {
       });
     }
 
+    /* The letter in two calls. Reading the page and carrying it across is what the
+       reader is waiting for, so that comes back on its own, as text. */
     if (path === '/api/letter' && request.method === 'POST') {
       const form = await request.formData();
       const file = form.get('file');
       const toLang = (form.get('toLang') || 'en-IN').toString();
-      const voiceId = (form.get('voiceId') || '').toString();
       const name = (form.get('name') || 'letter').toString();
-      const who = Number(form.get('who')) === 1 ? 1 : 0;
       if (!file) return json({ error: 'no file' }, 400);
       const original = await readDocument(file, 'auto', env);
       const srcLang = await sourceLang(original, env);
       const translated = deMark(await fixLatinWords(await translate(original, srcLang, toLang, env), toLang, env));
-      const chunks = voiceId
-        ? await speakInClone(translated, toLang, voiceId, env)
-        : await speakStock(translated, toLang, env, who);
-      return json({ original, translated, lang: toLang, audio: chunks, voice: voiceId ? 'clone' : 'stock', name });
+      return json({ original, translated, lang: toLang, name });
+    }
+
+    /* Then the voice, sent as it is made: the first sentence can be playing while
+       the rest of a long letter is still being spoken. One JSON object per line. */
+    if (path === '/api/letter-audio' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const text = String(body.text || '').trim();
+      const lang = (body.lang || 'en-IN').toString();
+      const voiceId = (body.voiceId || '').toString();
+      const who = Number(body.who) === 1 ? 1 : 0;
+      if (!text) return json({ error: 'no text' }, 400);
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (o) => controller.enqueue(encoder.encode(JSON.stringify(o) + '\n'));
+          try {
+            if (voiceId) {
+              for (const piece of cloneChunks(text)) {
+                const audio = await speakCloneChunk(piece, lang, voiceId, env);
+                if (audio) send({ audio, voice: 'clone' });
+              }
+            } else {
+              const audio = await speakStock(text, lang, env, who);
+              if (audio && audio.length) send({ audio: audio[0], voice: 'stock' });
+            }
+            send({ done: true });
+          } catch (err) {
+            send({ error: err.message || 'Could not say that letter' });
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' },
+      });
     }
 
     /* Document Translation: the same letter, layout kept, in the family's language. */

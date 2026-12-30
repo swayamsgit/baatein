@@ -22,6 +22,42 @@ async function toWav16(blob){
  return new Blob([buf],{type:'audio/wav'})
 }
 const b64Blob=(b64,type='audio/wav')=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type})}
+/** Sarvam hands a long line back in pieces. Join them into one WAV so it plays whole. */
+async function joinWav(parts){
+ const list=(parts||[]).filter(Boolean)
+ if(!list.length)return null
+ if(list.length===1)return b64Blob(list[0])
+ const datas=[];let fmt=null,total=0
+ for(const b64 of list){
+  const buf=await b64Blob(b64).arrayBuffer()
+  if(buf.byteLength<44)continue
+  const v=new DataView(buf)
+  let o=12,info=null,at=-1,len=0
+  while(o+8<=buf.byteLength){
+   const id=String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3))
+   const size=v.getUint32(o+4,true)
+   if(id==='fmt '&&!info)info=new Uint8Array(buf,o+8,Math.min(size,buf.byteLength-o-8))
+   if(id==='data'){at=o+8;len=Math.min(size,buf.byteLength-o-8);break}
+   o+=8+size+(size%2)
+  }
+  if(at<0)continue
+  if(!fmt&&info)fmt=info
+  datas.push(new Uint8Array(buf,at,len));total+=len
+ }
+ if(!datas.length)return b64Blob(list[0])
+ const fmtLen=fmt?fmt.byteLength:16,head=12+8+fmtLen+8
+ const out=new Uint8Array(head+total),v=new DataView(out.buffer)
+ const w=(o,t)=>{for(let i=0;i<t.length;i++)out[o+i]=t.charCodeAt(i)}
+ w(0,'RIFF');v.setUint32(4,head+total-8,true);w(8,'WAVE')
+ w(12,'fmt ');v.setUint32(16,fmtLen,true)
+ if(fmt)out.set(fmt,20)
+ else{v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true)}
+ const at2=20+fmtLen
+ w(at2,'data');v.setUint32(at2+4,total,true)
+ let put=at2+8
+ for(const d of datas){out.set(d,put);put+=d.length}
+ return new Blob([out],{type:'audio/wav'})
+}
 async function apiVoice(clip,i){
  const wav=await toWav16(clip)
  const fd=new FormData();fd.append('file',wav,'clip.wav');fd.append('name',(people[i].name||'voice')+'-baatein');fd.append('language',bcp(lang(i)))
@@ -44,7 +80,7 @@ async function apiNote(i,{blob,text}){
  }
  const data=await res.json()
  if(!res.ok)throw new Error(data.error||'could not carry the note')
- const audio=data.audio&&data.audio.length?b64Blob(data.audio[0]):null
+ const audio=data.audio&&data.audio.length?await joinWav(data.audio):null
  return {original:data.original,translated:data.translated,audio}
 }
 
@@ -783,24 +819,81 @@ function noticeView(){
   const toLang=bcp($('toLang').value),voiceId=V()[0]||V()[1]||''
   read.disabled=true;read.textContent='Reading the letter…'
   out.hidden=false;out.innerHTML=`<div class="reading"><span class="dots"><i></i><i></i><i></i></span><p id="stage">Reading the page with Document AI…</p></div>`
-  const stages=[['Reading the page with Document AI…',0],['Carrying it into '+L($('toLang').value)+'…',6000],['Saying it in '+who(0)+"'s own voice…",13000],['Still going. Long letters take longer.',22000]]
+  const stages=[['Reading the page with Document AI…',0],['Carrying it into '+L($('toLang').value)+'…',6000],['Still reading the page. A long letter takes longer.',20000]]
   const t0=Date.now()
   const ticker=setInterval(()=>{const el=document.getElementById('stage');if(!el)return;const s=Date.now()-t0;let msg=stages[0][0];for(const [m,at] of stages){if(s>=at)msg=m}el.textContent=msg},500)
   try{
-   const fd=new FormData();fd.append('file',file,file.name||'letter');fd.append('toLang',toLang);fd.append('who','0')
-   if(voiceId)fd.append('voiceId',voiceId)
+   const fd=new FormData();fd.append('file',file,file.name||'letter');fd.append('toLang',toLang)
    const res=await fetch('/api/letter',{method:'POST',body:fd})
    const data=await res.json()
    if(!res.ok)throw new Error(data.error||'Could not read that letter')
-   const blob=data.audio&&data.audio.length?b64Blob(data.audio[0]):null
+   /* The text is what he is waiting for, so it goes up now; the voice follows. */
+   clearInterval(ticker)
    out.innerHTML=`<article class="letterCard"><div class="meta">${mascot(0)}<strong>${who(0)}</strong><small>${L($('toLang').value)}</small></div>
     <p lang="${bcp($('toLang').value)}">${html(data.translated)}</p>
     <details><summary>What the letter says</summary><p class="raw">${html(data.original)}</p></details>
-    <div class="ticketActions"><button class="ink" id="hear">${ico('play')}Hear it</button><button class="outline" id="keep">Keep in the thread</button><button class="outline" id="keepLayout">${ico('doc')}Keep the layout</button></div>
-    <p class="layoutNote" id="layoutNote" hidden></p></article>`
-   const audio=new Audio(blob?URL.createObjectURL(blob):'')
-   $('hear').onclick=()=>{if(!blob)return toast('That letter came back without audio.');audio.currentTime=0;audio.play().catch(()=>toast('Tap again to play.'))}
-   $('keep').onclick=()=>{addMessage(0,data.original,data.translated,blob);toast('Kept in the thread, at the top of Voice notes.');setTimeout(()=>{location.hash='#notes'},700)}
+    <div class="ticketActions"><button class="ink" id="hear" disabled>${ico('play')}Saying it…</button><button class="outline" id="keep">Keep in the thread</button><button class="outline" id="keepLayout">${ico('doc')}Keep the layout</button></div>
+    <p class="layoutNote" id="voiceNote">${voiceId?'Saying it in '+who(0)+"'s own voice…":'Saying it aloud…'}</p><p class="layoutNote" id="layoutNote" hidden></p></article>`
+   /* Playback: chunks arrive one at a time and play in order, so a long letter
+      starts speaking while its last sentences are still being made. */
+   const all=[],heard=[]
+   let idx=0,playing=null,started=false,closed=false
+   const playFrom=i=>{
+    idx=i
+    if(playing){playing.pause();playing=null}
+    const go=()=>{
+     if(!all[idx]){playing=null;return}
+     const a=playing=new Audio(all[idx])
+     a.onended=()=>{playing=null;idx++;go()}
+     a.onerror=()=>{playing=null;idx++;go()}
+     a.play().catch(()=>{playing=null;const b=$('hear');if(b){b.disabled=false;b.innerHTML=ico('play')+'Hear it'}toast('Tap Hear it to play the letter.')})
+    }
+    go()
+   }
+   const add=b64=>{
+    heard.push(b64);all.push(URL.createObjectURL(b64Blob(b64)))
+    if(!started){started=true;playFrom(0)}
+   }
+   ;(async()=>{
+    let failure=''
+    try{
+     const r=await fetch('/api/letter-audio',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:data.translated,lang:toLang,voiceId,who:0})})
+     if(!r.ok||!r.body)throw new Error((await r.json().catch(()=>({}))).error||'Could not say that letter')
+     const reader=r.body.getReader(),dec=new TextDecoder();let buf=''
+     for(;;){
+      const {value,done}=await reader.read()
+      if(done)break
+      buf+=dec.decode(value,{stream:true})
+      let nl
+      while((nl=buf.indexOf('\n'))>=0){
+       const line=buf.slice(0,nl).trim();buf=buf.slice(nl+1)
+       if(!line)continue
+       let j;try{j=JSON.parse(line)}catch{continue}
+       if(j.audio)add(j.audio)
+       if(j.error)throw new Error(j.error)
+      }
+     }
+    }catch(err){failure=err.message||'Could not say that letter'}
+    finally{
+     closed=true
+     const note=$('voiceNote');if(note)note.remove()
+     const b=$('hear')
+     if(b){
+      b.disabled=!all.length
+      b.innerHTML=ico('play')+(all.length?'Hear it':'No voice came back')
+     }
+     if(failure)toast(failure)
+    }
+   })()
+   $('hear').onclick=()=>{
+    if(!all.length)return toast(closed?'That letter came back without audio.':'The voice is still being made.')
+    playFrom(0)
+   }
+   $('keep').onclick=async()=>{
+    if(!all.length&&!closed)return toast('The voice is still being made. Try again in a moment.')
+    const blob=await joinWav(heard)
+    addMessage(0,data.original,data.translated,blob);toast('Kept in the thread, at the top of Voice notes.');setTimeout(()=>{location.hash='#notes'},700)
+   }
    $('keepLayout').onclick=async()=>{
     const btn=$('keepLayout'),note=$('layoutNote'),sleep=ms=>new Promise(r=>setTimeout(r,ms))
     btn.disabled=true;note.hidden=false;note.textContent='Reading the page again, keeping its layout…'
