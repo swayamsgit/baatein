@@ -130,7 +130,22 @@ function bubble(n,j,original=false){
  <div class="meta">${mascot(n.i)}<strong>${who(n.i)}</strong><time>${html(n.tm)}</time><small>${L(code)}</small></div>
  <p lang="${code}">${html(text)}</p>
  <div class="bubbleControls"><button class="hear" aria-label="Hear it, note ${j+1}"><span>${ico('play')}Hear it</span>${wave(22,2*j+1)}</button>
- ${n.a===n.b?'':`<button class="swap">${ico('translate')}Read in ${L(original?n.b:n.a)}</button>`}</div></article>`
+ ${n.a===n.b?'':`<button class="swap">${ico('translate')}Read in ${L(original?n.b:n.a)}</button>`}
+ <button class="copy" aria-label="Copy both languages, note ${j+1}">${ico('doc')}Copy</button></div></article>`
+}
+/* There are no accounts yet, so the way a note reaches the other person today
+   is a paste into whatever they already use. Give them both sides, labelled. */
+async function copyNote(j){
+ const n=thread[j];if(!n)return
+ const both=who(n.i)+' ('+L(n.a)+'): '+n.original+'\n\n'+who(1-n.i)+' reads it in '+L(n.b)+': '+n.translated
+ try{
+  await navigator.clipboard.writeText(both)
+  toast('Copied both languages. Paste it wherever they will read it.')
+ }catch{
+  const ta=document.createElement('textarea');ta.value=both;document.body.appendChild(ta);ta.select()
+  try{document.execCommand('copy');toast('Copied both languages. Paste it wherever they will read it.')}catch{toast('Could not copy here. Long-press the note to select it.')}
+  ta.remove()
+ }
 }
 function showMessages(){
  $('messages').innerHTML=thread.length?thread.map((n,j)=>bubble(n,j)).join(''):`<div class="blank">${mascot(0)}${mascot(1)}<h2>Who goes first?</h2><p>Pick a speaker below to leave the first note.</p><button class="outline" id="examples">Load sample notes</button></div>`
@@ -174,6 +189,7 @@ function notesView(){
    box.querySelector('.swap').focus({preventScroll:true})
   }
   if(e.target.closest('.hear'))speakOne(j,box,orig)
+  if(e.target.closest('.copy'))copyNote(j)
  }
  document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{
   const j=thread.findLastIndex(n=>n.i===+b.dataset.side)
@@ -208,7 +224,28 @@ function addMessage(i,original,translated,blob){
  $('messages').lastElementChild.classList.add('pop')
  $('messages').lastElementChild.scrollIntoView({block:'nearest',behavior:'smooth'})
 }
-function review(i,txt,blob){
+/** A dropped connection should not cost a recording: try once more, quietly. */
+async function sendClip(i,clip){
+ try{return await apiNote(i,{blob:clip})}
+ catch(err){
+  const soft=/network|fetch|load failed|timeout|502|503|504/i.test(String(err&&err.message||''))
+  if(!soft)throw err
+  $('hint').textContent='The connection dropped. Trying once more…'
+  await new Promise(r=>setTimeout(r,900))
+  return apiNote(i,{blob:clip})
+ }
+}
+async function retryClip(i,clip){
+ $('hint').textContent='Sending your note again…'
+ try{
+  const out=await sendClip(i,clip)
+  addMessage(i,out.original,out.translated,out.audio)
+  $('hint').textContent='Heard in '+L(lang(1-i))+', in '+who(i)+"'s own voice."
+ }catch(err){
+  $('hint').textContent=human(err)+' Your recording is still here: press the mic to try again.'
+ }
+}
+function review(i,txt,blob,retry){
  const a=lang(i),b=lang(1-i),url=blob?URL.createObjectURL(blob):null
  modal(blob?'Your recording':'Add a translation',`
  ${url?'<audio controls src="'+url+'"></audio>':''}
@@ -216,7 +253,7 @@ function review(i,txt,blob){
  <label>${L(a)} · ${who(i)}<textarea id="source" maxlength="600" required placeholder="Type what you said">${html(txt)}</textarea></label>
  <label ${a===b?'hidden':''}>${L(b)} · ${who(1-i)}<textarea id="target" maxlength="600" placeholder="Add the translation here"></textarea></label>
  <p id="reason">${a===b?'Review your words before adding them.':'Sarvam carries it across and speaks it in the other person\'s language. Check the words before you add them.'}</p>
- <div class="actions"><button type="button" class="outline" id="discard">Cancel</button><button class="ink">Add note</button></div></form>`,()=>{if(url)URL.revokeObjectURL(url)})
+ <div class="actions"><button type="button" class="outline" id="discard">Cancel</button>${retry?'<button type="button" class="outline" id="retry">Send it again</button>':''}<button class="ink">Add note</button></div></form>`,()=>{if(url)URL.revokeObjectURL(url)})
  const src=$('source'),target=$('target')
  let last=''
  async function update(){
@@ -226,6 +263,7 @@ function review(i,txt,blob){
  }
  update();src.oninput=update
  $('discard').onclick=closeDialog
+ if(retry){const b=$('retry');if(b)b.onclick=()=>{closeDialog();retry()}}
  $('review').onsubmit=async e=>{e.preventDefault();const form=e.target,t=src.value.trim(),tr=a===b?t:target.value.trim()||await translate(t,a,b);if(!form.isConnected)return
  if(!t){src.focus();return}if(!tr){$('reason').textContent='Add the '+L(b)+' version to complete both sides of the note.';target.focus();return}
  addMessage(i,t,tr,blob)}
@@ -456,12 +494,12 @@ async function beginRecording(type,i){
     recording=null;recordUI(r,false)
     $('hint').textContent='Listening back in '+L(lang(1-i))+'…'
     try{
-     const out=await apiNote(i,{blob:clip})
+     const out=await sendClip(i,clip)
      addMessage(i,out.original,out.translated,out.audio)
      $('hint').textContent='Heard in '+L(lang(1-i))+', in '+who(i)+"'s own voice."
     }catch(err){
      $('hint').textContent=human(err)
-     review(i,r.words,clip)
+     review(i,r.words,clip,()=>retryClip(i,clip))
     }
    }
   }
