@@ -110,9 +110,9 @@ async function romanToEnglish(text, env) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'sarvam-105b',
+        model: 'sarvam-105b-conversations',
         temperature: 0.1,
-        max_tokens: 2000,
+        max_tokens: 600,
         messages: [
           {
             role: 'system',
@@ -140,7 +140,7 @@ async function romanToEnglish(text, env) {
       body: JSON.stringify({
         model: 'sarvam-105b',
         temperature: 0.1,
-        max_tokens: 2000,
+        max_tokens: 5000,
         messages: [
           {
             role: 'system',
@@ -311,14 +311,16 @@ async function digest(notes, toLang, env) {
   const lines = notes.slice(-12).map((n) => `${n.who}: ${n.original}`).join('\n');
   /* 105B sometimes spends the whole budget thinking and hands back nothing,
      so the ask is made again before falling back to the raw lines. */
-  for (let attempt = 0; attempt < 2; attempt++) {
+  /* The conversational model answers in about a second and does not spend the
+     budget thinking; the big one is kept as the second ask. */
+  for (const [model, budget] of [['sarvam-105b-conversations', 900], ['sarvam-105b', 5000]]) {
   const data = await sarvam('/v2/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: 'sarvam-105b',
+      model,
       temperature: 0.3,
-      max_tokens: 5000,
+      max_tokens: budget,
       messages: [
         {
           role: 'system',
