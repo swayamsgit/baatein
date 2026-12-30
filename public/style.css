@@ -438,3 +438,8 @@ main > section{animation:viewIn .42s cubic-bezier(.2,.7,.3,1) both}
 #setupForm>#open{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:20;min-width:230px;box-shadow:0 10px 24px rgba(36,31,26,.22)}
 #setupForm{padding-bottom:92px}
 @media (max-width:420px){#setupForm>#open{width:100%}}
+
+/* A long note opens folded, so a thread of them stays scannable. */
+.bubble p.long{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.bubble p.long.open{-webkit-line-clamp:unset;display:block}
+.bubble .more,.bubble .copy{align-self:flex-start;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;padding:2px 0 6px;text-decoration:underline;cursor:pointer}

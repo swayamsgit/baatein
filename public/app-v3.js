@@ -128,10 +128,11 @@ function bubble(n,j,original=false){
  const text=original?n.original:n.translated,code=original?n.a:n.b
  return `<article class="bubble side${n.i}" data-msg="${j}">
  <div class="meta">${mascot(n.i)}<strong>${who(n.i)}</strong><time>${html(n.tm)}</time><small>${L(code)}</small></div>
- <p lang="${code}">${html(text)}</p>
+ <p lang="${code}"${String(text||'').length>240?' class="long"':''}>${html(text)}</p>
+ ${String(text||'').length>240?`<button class="more" aria-label="Show the whole note">${ico('doc')}Show all</button>`:''}
  <div class="bubbleControls"><button class="hear" aria-label="Hear it, note ${j+1}"><span>${ico('play')}Hear it</span>${wave(22,2*j+1)}</button>
- ${n.a===n.b?'':`<button class="swap">${ico('translate')}Read in ${L(original?n.b:n.a)}</button>`}
- <button class="copy" aria-label="Copy both languages, note ${j+1}">${ico('doc')}Copy</button></div></article>`
+ ${n.a===n.b?'':`<button class="swap">${ico('translate')}Read in ${L(original?n.b:n.a)}</button>`}</div>
+ <button class="copy" aria-label="Copy both languages, note ${j+1}">${ico('doc')}Copy both languages</button></article>`
 }
 /* There are no accounts yet, so the way a note reaches the other person today
    is a paste into whatever they already use. Give them both sides, labelled. */
@@ -190,6 +191,10 @@ function notesView(){
   }
   if(e.target.closest('.hear'))speakOne(j,box,orig)
   if(e.target.closest('.copy'))copyNote(j)
+  if(e.target.closest('.more')){
+   const para=box.querySelector('p');para.classList.toggle('open')
+   e.target.closest('.more').textContent=para.classList.contains('open')?'Show less':'Show all'
+  }
  }
  document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{
   const j=thread.findLastIndex(n=>n.i===+b.dataset.side)
