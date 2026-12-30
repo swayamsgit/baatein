@@ -70,7 +70,7 @@ node test/local.mjs
 
 - **Cloning needs consent.** The app only asks for a voice that the person recording owns, and the prompt they read says so out loud.
 - **Live mode is sentence-by-sentence**, not word-by-word: roughly two to four seconds behind. It listens through the laptop or phone mic next to a phone on speaker; it does not inject audio into the call itself.
-- **The thread lives in one browser.** There is no account, no server storage and no sharing yet, so the other person uses the same device, or the transcript is sent to them.
+- **The thread lives in one browser.** There is no account and no server storage yet, so the other person either uses the same device or gets the note another way: every note has a Copy action that puts both languages, labelled, on the clipboard for a paste into WhatsApp or anything else.
 - **Accuracy is Sarvam's.** Very short or heavily code-mixed notes can be transcribed or translated imperfectly; the original text is always kept beside the translated one so nothing is lost silently.
 
 Built by Swayams Mohanty for the Sarvam Year-End Hackathon, December 2026.
