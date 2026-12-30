@@ -505,15 +505,26 @@ function wholeView(){
    if(!p)return
    document.querySelector('.album').classList.add('playing')
    $('readAll').innerHTML=ico('stop')+'Stop'
-   const lines=Array.from(blocks.children)
+   let lines=Array.from(blocks.children)
    const voiceId=V()[last.i]||''
-   let blob=digestCache.get(selected+voiceId)
+   const key=selected+voiceId,hit=digestCache.get(key)
+   let blob=hit&&hit.blob?hit.blob:hit,digestText=(hit&&hit.text)||''
    if(!blob){
     try{
      const r=await fetch('/api/digest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({notes:thread.map((n,j)=>({who:people[n.i].name,original:text[j]||n.original})),toLang:bcp(selected),who:last.i,voiceId})})
      const d=await r.json()
-     if(r.ok&&d.audio&&d.audio.length){blob=b64Blob(d.audio[0]);digestCache.set(selected+voiceId,blob)}
+     if(r.ok&&d.audio&&d.audio.length){blob=b64Blob(d.audio[0]);digestText=String(d.text||'').trim();digestCache.set(key,{blob,text:digestText})}
     }catch{}
+   }
+   /* What is heard is the gathered note, not the raw thread, so what is shown
+      has to be the same words or the highlight runs under the wrong line. */
+   if(digestText){
+    const said=digestText.match(/[^.।!?]+[.।!?]+|[^.।!?]+$/g)||[]
+    const parts=said.map(x=>x.trim()).filter(x=>x.length>1)
+    if(parts.length){
+     blocks.innerHTML=parts.map(x=>'<span lang="'+selected+'">'+html(x)+'</span>').join(' ')
+     lines=Array.from(blocks.children)
+    }
    }
    if(player!==p){if(player)return;player=p}
    if(blob){
