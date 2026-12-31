@@ -200,13 +200,18 @@ function notesView(){
  <section class="composer">${chips(speaker)}
  <div class="console"><div class="level">${wave(19)}${wave(19,5)}</div>
  <button class="record" id="record" aria-label="Record voice note" title="Record voice note">${ico('mic')}</button></div>
- <div class="hint"><time id="timer">00:00</time><span id="hint" role="status"></span></div>
+ <div class="hint"><time id="timer">00:00</time><span id="hint" role="status"></span><button type="button" class="slowBtn" id="slow" aria-pressed="false" title="Play notes a little slower">Slower</button></div>
  <p id="voiceNote" class="voiceNote" hidden>Notes play in a stock voice until you record your own. <a href="#setup">Record 12 seconds</a> and every note after this is in your voice.</p>
  <details id="type"><summary>${ico('keys')}or type it instead ${arrow}</summary>
  <form id="typeForm"><div class="entry"><textarea id="draft" aria-label="Type a note" maxlength="600" rows="2" required></textarea><button class="ink">Add note</button></div>
  <div id="suggest"></div></form></details>
  </section>${bottomCard()}</section>`
  showMessages()
+ /* An older listener often needs the note a touch slower; the voice keeps its pitch. */
+ const slowBtn=$('slow')
+ const paintSlow=()=>{const on=!!pref('slow',false);if(!slowBtn)return;slowBtn.setAttribute('aria-pressed',on);slowBtn.textContent=on?'Slower on':'Slower'}
+ if(slowBtn)slowBtn.onclick=()=>{const on=!pref('slow',false);store('slow',on);paintSlow();toast(on?'Notes play a little slower now.':'Notes play at normal speed.')}
+ paintSlow()
  function setSpeaker(i){
   if(recording)return
   speaker=i;store('speaker',i)
@@ -382,6 +387,7 @@ async function speakOne(j,box,orig){
  if(player!==p)return
  if(blob){
   const audio=p.audio=new Audio(URL.createObjectURL(blob))
+  audio.playbackRate=pref('slow',false)?0.8:1
   audio.onended=()=>{if(player===p)endPlayback()}
   try{await audio.play();return}catch{}
  }
@@ -865,6 +871,7 @@ function noticeView(){
     const go=()=>{
      if(!all[idx]){playing=null;return}
      const a=playing=new Audio(all[idx])
+     a.playbackRate=pref('slow',false)?0.8:1
      a.onended=()=>{playing=null;idx++;go()}
      a.onerror=()=>{playing=null;idx++;go()}
      a.play().catch(()=>{playing=null;const b=$('hear');if(b){b.disabled=false;b.innerHTML=ico('play')+'Hear it'}toast('Tap Hear it to play the letter.')})

@@ -350,6 +350,8 @@ dialog #reason{font-size:14px}
 .noticeError{padding:14px 16px;border-radius:14px;background:color-mix(in srgb,#b4341f 12%,transparent);color:#8f2b1a}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .layoutNote{font-size:.82rem;opacity:.7;margin:10px 0 0}
+.slowBtn{margin-left:auto;font-size:12.5px;padding:5px 11px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);color:inherit;opacity:.75}
+.slowBtn[aria-pressed=true]{background:#f7d9cc;border-color:#e2573a;color:#b4341f;opacity:1}
 
 /* ---- Motion pass: the same design, breathing ---- */
 @keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
