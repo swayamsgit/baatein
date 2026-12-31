@@ -71,7 +71,7 @@ async function apiNote(i,{blob,text}){
  if(blob){
   const wav=await toWav16(blob)
   const fd=new FormData();fd.append('file',wav,'note.wav')
-  fd.append('fromLang',bcp(lang(i)));fd.append('toLang',bcp(lang(other)))
+  fd.append('fromLang','auto');fd.append('toLang',bcp(lang(other)))
   if(V()[i])fd.append('voiceId',V()[i])
   fd.append('who',i)
   res=await fetch('/api/note',{method:'POST',body:fd})
@@ -81,7 +81,7 @@ async function apiNote(i,{blob,text}){
  const data=await res.json()
  if(!res.ok)throw new Error(data.error||'could not carry the note')
  const audio=data.audio&&data.audio.length?await joinWav(data.audio):null
- return {original:data.original,translated:data.translated,audio}
+ return {original:data.original,translated:data.translated,audio,heard:data.detected||''}
 }
 
 const html=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -255,7 +255,7 @@ function notesView(){
    const out=await apiNote(i,{text:txt})
    if(!form.isConnected)return
    form.querySelector('button').disabled=false
-   addMessage(i,out.original,out.translated,out.audio)
+   addMessage(i,out.original,out.translated,out.audio,out.heard)
   }catch(err){
    form.querySelector('button').disabled=false
    toast(human(err))
@@ -265,8 +265,11 @@ function notesView(){
  $('gather').onclick=()=>{location.hash='whole'}
  document.querySelector('.download').onclick=download
 }
-function addMessage(i,original,translated,blob){
- const item={i,tm:stamp(),original,translated,a:lang(i),b:lang(1-i)}
+/* Sarvam spells Odia od-IN; the app says or. A note is labelled in the language it
+   was actually spoken in, not the one the speaker had chosen. */
+const appCode=c=>{const k=String(c||'');if(!k)return '';if(k==='od-IN')return 'or';const short=k.split('-')[0];return (allLangs[short]||langs[short])?short:''}
+function addMessage(i,original,translated,blob,heard){
+ const item={i,tm:stamp(),original,translated,a:appCode(heard)||lang(i),b:lang(1-i)}
  if(blob){item.id=crypto.randomUUID();clips.set(item.id,blob);saveBlob('put',item.id,blob).catch(()=>toast('Audio is available until you leave this page.'))}
  thread.push(item);speaker=1-i;persist();closeDialog();endPlayback();notesView()
  $('messages').lastElementChild.classList.add('pop')
@@ -287,7 +290,7 @@ async function retryClip(i,clip){
  $('hint').textContent='Sending your note again…'
  try{
   const out=await sendClip(i,clip)
-  addMessage(i,out.original,out.translated,out.audio)
+  addMessage(i,out.original,out.translated,out.audio,out.heard)
   $('hint').textContent='Heard in '+L(lang(1-i))+', in '+who(i)+"'s own voice."
  }catch(err){
   $('hint').textContent=human(err)+' Your recording is still here: press the mic to try again.'
@@ -563,7 +566,7 @@ async function beginRecording(type,i){
     $('hint').textContent='Listening back in '+L(lang(1-i))+'…'
     try{
      const out=await sendClip(i,clip)
-     addMessage(i,out.original,out.translated,out.audio)
+     addMessage(i,out.original,out.translated,out.audio,out.heard)
      $('hint').textContent='Heard in '+L(lang(1-i))+', in '+who(i)+"'s own voice."
     }catch(err){
      $('hint').textContent=human(err)

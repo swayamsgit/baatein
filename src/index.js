@@ -121,6 +121,9 @@ async function romanToEnglish(text, env) {
               'Tamil, Telugu, Kannada, Malayalam, Gujarati or Punjabi written in Latin letters. ' +
               'If it is English, repeat it unchanged. If it is an Indian language, give its meaning in ' +
               'natural spoken English, keeping names and places as they sound. ' +
+              'Read the whole note as one Indian language before deciding: words that look English, such as ' +
+              'mu, to, pai, re, karichi, aji, kana, nahi, bhala, are usually that language written in Latin letters, ' +
+              'not English. For example "aji sakale mu to pai pitha karichi" means "I made pitha for you this morning". ' +
               'Reply with the note only: no quotes, no explanation.',
           },
           { role: 'user', content: text.slice(0, 1200) },
@@ -288,6 +291,30 @@ const speakerFor = (code, who) => (STOCK[who === 1 ? 1 : 0][code] || STOCK[0]['e
 const TTS_MODEL = 'bulbul:v4-flash';
 /* Sarvam spells Odia `od-IN` on every endpoint; the browser and BCP-47 say `or-IN`. */
 const SRV = { 'or-IN': 'od-IN' };
+/* Which script a language is written in, and which language a script belongs to.
+   Used to notice a note written in something other than the speaker's setting. */
+const LANG_SCRIPT = {
+  'en-IN': 'Latn', 'or-IN': 'Odia', 'hi-IN': 'Deva', 'mr-IN': 'Deva', 'ne-IN': 'Deva',
+  'bn-IN': 'Beng', 'as-IN': 'Beng', 'ta-IN': 'Taml', 'te-IN': 'Telu', 'kn-IN': 'Knda',
+  'ml-IN': 'Mlym', 'gu-IN': 'Gujr', 'pa-IN': 'Guru', 'ur-IN': 'Arab',
+};
+const SCRIPTS = [[0x0900, 0x097f, 'Deva'], [0x0980, 0x09ff, 'Beng'], [0x0a00, 0x0a7f, 'Guru'],
+  [0x0a80, 0x0aff, 'Gujr'], [0x0b00, 0x0b7f, 'Odia'], [0x0b80, 0x0bff, 'Taml'],
+  [0x0c00, 0x0c7f, 'Telu'], [0x0c80, 0x0cff, 'Knda'], [0x0d00, 0x0d7f, 'Mlym'],
+  [0x0600, 0x06ff, 'Arab'], [0x0041, 0x024f, 'Latn']];
+/** The script a piece of text is written in, most present one wins. */
+function scriptOf(text) {
+  const counts = {};
+  for (const ch of String(text || '')) {
+    const cp = ch.codePointAt(0);
+    for (const [from, to, name] of SCRIPTS) {
+      if (cp >= from && cp <= to) { counts[name] = (counts[name] || 0) + 1; break; }
+    }
+  }
+  let best = '', most = 0;
+  for (const [name, n] of Object.entries(counts)) if (n > most) { most = n; best = name; }
+  return best;
+}
 const srvCode = (code) => SRV[code] || code;
 
 /** A stock Bulbul voice, used before anyone has enrolled their own. */
@@ -464,9 +491,21 @@ async function handleApi(request, url, env) {
         return json({ error: 'I did not catch any speech in that. Try again, a little closer to the mic.' }, 422);
       }
 
+      /* What was actually said or typed, not what the speaker was set to. Someone
+         whose language is Odia may type in Hindi, or type Odia in Latin letters;
+         carrying either across as if it were Odia hands back nonsense, silently. */
+      const written = scriptOf(original);
+      const expected = LANG_SCRIPT[srvCode(fromLang)] || '';
+      const wrongScript = written && expected && written !== expected;
+      if (wrongScript && written !== 'Latn') {
+        const seen = await sourceLang(original, env);
+        const seenScript = LANG_SCRIPT[srvCode(seen)] || '';
+        if (seen && seenScript && seenScript === written) fromLang = seen;
+      }
+
       /* Latin letters and an English target: the detector cannot tell romanised
          Odia from English, so the model decides, and only here. */
-      const latinOnly = !/[\u0900-\u0DFF]/.test(original);
+      const latinOnly = written === 'Latn';
       let translated;
       if (wasAuto && srvCode(fromLang) === 'en-IN' && srvCode(toLang) === 'en-IN' && latinOnly) {
         const carried = await romanToEnglish(original, env);
