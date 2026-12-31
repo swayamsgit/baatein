@@ -408,6 +408,22 @@ async function handleApi(request, url, env) {
       return json({ voiceId, referenceText: data?.data?.reference_text || '' });
     }
 
+    /* The moment a voice is built, say one line in the other person's language, so
+       whoever recorded it can hear that the clone carries across before they use it. */
+    if (path === '/api/voice-check' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const voiceId = (body.voiceId || '').toString();
+      const toLang = (body.toLang || 'en-IN').toString();
+      const name = (body.name || '').toString().slice(0, 40);
+      if (!voiceId) return json({ error: 'no voice' }, 400);
+      const line = (name ? name + ', your voice is ready. ' : 'Your voice is ready. ') +
+        'This is you, speaking ' + langName(toLang) + '.';
+      const said = await translate(line, 'en-IN', toLang, env).catch(() => '');
+      const text = (said || line).trim();
+      const audio = await speakCloneChunk(text.slice(0, MAX_CLONE_CHARS), toLang, voiceId, env).catch(() => '');
+      return json({ text, lang: toLang, audio: audio ? [audio] : [] });
+    }
+
     if ((path === '/api/note' || path === '/api/note-text') && request.method === 'POST') {
       let original = '';
       let fromLang;

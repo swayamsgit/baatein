@@ -172,17 +172,19 @@ function bubble(n,j,original=false){
 }
 /* There are no accounts yet, so the way a note reaches the other person today
    is a paste into whatever they already use. Give them both sides, labelled. */
-async function copyNote(j){
- const n=thread[j];if(!n)return
- const both=who(n.i)+' ('+L(n.a)+'): '+n.original+'\n\n'+who(1-n.i)+' reads it in '+L(n.b)+': '+n.translated
+async function copyText(both){
  try{
   await navigator.clipboard.writeText(both)
   toast('Copied both languages. Paste it wherever they will read it.')
  }catch{
   const ta=document.createElement('textarea');ta.value=both;document.body.appendChild(ta);ta.select()
-  try{document.execCommand('copy');toast('Copied both languages. Paste it wherever they will read it.')}catch{toast('Could not copy here. Long-press the note to select it.')}
+  try{document.execCommand('copy');toast('Copied both languages. Paste it wherever they will read it.')}catch{toast('Could not copy here. Long-press the text to select it.')}
   ta.remove()
  }
+}
+async function copyNote(j){
+ const n=thread[j];if(!n)return
+ return copyText(who(n.i)+' ('+L(n.a)+'): '+n.original+'\n\n'+who(1-n.i)+' reads it in '+L(n.b)+': '+n.translated)
 }
 function showMessages(){
  $('messages').innerHTML=thread.length?thread.map((n,j)=>bubble(n,j)).join(''):`<div class="blank">${mascot(0)}${mascot(1)}<h2>Who goes first?</h2><p>Pick a speaker below to leave the first note.</p><button class="outline" id="examples">Load sample notes</button></div>`
@@ -451,6 +453,23 @@ function setupView(){
  }
 }
 function status(i,text,ok=false){const el=$('status'+i);if(el){el.classList.toggle('ok',ok);el.textContent=text}}
+/** A new clone, saying one line in the other person's language: the proof it works. */
+async function hearClone(i,voiceId){
+ const other=1-i,langOther=bcp(lang(other))
+ try{
+  const r=await fetch('/api/voice-check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({voiceId,toLang:langOther,name:$('name'+i)?$('name'+i).value.trim():people[i].name})})
+  const d=await r.json()
+  if(!r.ok||!d.audio||!d.audio.length)throw new Error(d.error||'no audio')
+  const url=URL.createObjectURL(b64Blob(d.audio[0]))
+  const play=()=>{const a=new Audio(url);a.play().catch(()=>toast('Tap to hear your voice in '+L(lang(other))+'.'))}
+  play()
+  status(i,'Voice ready · this is you in '+L(lang(other)),true)
+  const again=document.createElement('button');again.type='button';again.innerHTML=ico('play')+'Hear it again';again.onclick=play
+  $('status'+i).append(again)
+ }catch{
+  status(i,'Voice ready · saved on this device',true)
+ }
+}
 function ready(i){
  status(i,'Voice ready · Demo ',true)
  const play=document.createElement('button');play.type='button';play.innerHTML=ico('play')+'Sample'
@@ -525,9 +544,11 @@ async function beginRecording(type,i){
     }
     status(i,'Building the voice from your clip…')
     try{
-     await apiVoice(clip,i)
+     const voiceId=await apiVoice(clip,i)
      if(recording!==r)return
-     recording=null;samples[i]=clip;recordUI(r,false);status(i,'Voice ready · cloned from your clip',true)
+     recording=null;samples[i]=clip;recordUI(r,false)
+     status(i,'Voice ready · hearing it in '+L(lang(1-i))+'…',true)
+     hearClone(i,voiceId)
     }catch(err){
      recording=null;recordUI(r,false);status(i,human(err))
     }
@@ -832,7 +853,7 @@ function noticeView(){
    out.innerHTML=`<article class="letterCard"><div class="meta">${mascot(0)}<strong>${who(0)}</strong><small>${L($('toLang').value)}</small></div>
     <p lang="${bcp($('toLang').value)}">${html(data.translated)}</p>
     <details><summary>What the letter says</summary><p class="raw">${html(data.original)}</p></details>
-    <div class="ticketActions"><button class="ink" id="hear" disabled>${ico('play')}Saying it…</button><button class="outline" id="keep">Keep in the thread</button><button class="outline" id="keepLayout">${ico('doc')}Keep the layout</button></div>
+    <div class="ticketActions"><button class="ink" id="hear" disabled>${ico('play')}Saying it…</button><button class="outline" id="copyLetter">${ico('doc')}Copy both languages</button><button class="outline" id="keep">Keep in the thread</button><button class="outline" id="keepLayout">${ico('doc')}Keep the layout</button></div>
     <p class="layoutNote" id="voiceNote">${voiceId?'Saying it in '+who(0)+"'s own voice…":'Saying it aloud…'}</p><p class="layoutNote" id="layoutNote" hidden></p></article>`
    /* Playback: chunks arrive one at a time and play in order, so a long letter
       starts speaking while its last sentences are still being made. */
@@ -889,6 +910,7 @@ function noticeView(){
     if(!all.length)return toast(closed?'That letter came back without audio.':'The voice is still being made.')
     playFrom(0)
    }
+   $('copyLetter').onclick=()=>copyText('The letter, read in '+L($('toLang').value)+':\n'+data.translated+'\n\nAs it was written:\n'+data.original)
    $('keep').onclick=async()=>{
     if(!all.length&&!closed)return toast('The voice is still being made. Try again in a moment.')
     const blob=await joinWav(heard)
