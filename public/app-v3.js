@@ -963,7 +963,9 @@ function noticeView(){
     }
    }
   }catch(err){
-   out.innerHTML=`<p class="noticeError">${html(err.message||'Could not read that letter')}</p>`
+   /* The file is still chosen, so a failure should not mean choosing it again. */
+   out.innerHTML=`<p class="noticeError">${html(err.message||'Could not read that letter')}</p><div class="actions"><button class="outline" id="retryLetter" type="button">${ico('wave')}Try again</button></div>`
+   if($('retryLetter'))$('retryLetter').onclick=()=>$('read').click()
   }finally{
    clearInterval(ticker)
    read.disabled=!file;read.innerHTML=ico('wave')+'Read it aloud'
