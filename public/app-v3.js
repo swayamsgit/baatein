@@ -681,10 +681,11 @@ function liveView(){
  $('start').onclick=()=>live?stopLive():startLive(false)
  $('tryLive').onclick=()=>startLive(true)
  $('liveInfo').textContent='Get everyone’s permission first. Each turn is heard, translated and spoken back by Sarvam, in the voice you recorded.'
+ $('lines').onclick=e=>{const b=e.target.closest('[data-replay]');if(!b)return;const l=liveLines[+b.dataset.replay];if(l&&l.url){const a=new Audio(l.url);a.play().catch(()=>toast('Tap it again to play.'))}}
  liveRender()
 }
 function liveRender(){
- $('lines').innerHTML=liveLines.map(({i,txt,tr,ts})=>`<div class="liveLine side${i}"><div class="meta">${mascot(i)}<strong>${who(i)}</strong><time>${ts}</time><small>${L(lang(1-i))}</small></div><p lang="${lang(1-i)}">${html(tr||'That line could not be carried across')}</p><em lang="${lang(i)}">${html(txt)}</em></div>`).join('')
+ $('lines').innerHTML=liveLines.map(({i,txt,tr,ts,url},k)=>`<div class="liveLine side${i}"><div class="meta">${mascot(i)}<strong>${who(i)}</strong><time>${ts}</time><small>${L(lang(1-i))}</small></div><p lang="${lang(1-i)}">${html(tr||'That line could not be carried across')}</p><em lang="${lang(i)}">${html(txt)}</em>${url?`<button class="again" data-replay="${k}" aria-label="Play that line again">${ico('play')}Again</button>`:''}</div>`).join('')
  $('lines').scrollTop=$('lines').scrollHeight
 }
 function stopLive(msg){
@@ -771,11 +772,18 @@ async function startLive(demo,start=Date.now()){
     try{
      const out=await apiNote(i,{blob:clip})
      if(live!==session)return
-     liveLines.push({i,txt:out.original,tr:out.translated,ts:$('liveTimer').textContent})
+     const url=out.audio?URL.createObjectURL(out.audio):''
+     liveLines.push({i,txt:out.original,tr:out.translated,ts:$('liveTimer').textContent,url})
      liveRender()
-     if(out.audio){
-      const audio=session.audio=new Audio(URL.createObjectURL(out.audio))
-      audio.play().catch(()=>{})
+     if(url){
+      const audio=session.audio=new Audio(url)
+      /* The mic is next to the speaker, so it waits for Baatein's own voice to stop. */
+      await new Promise(res=>{
+       audio.onended=res;audio.onerror=res
+       audio.play().catch(res)
+       setTimeout(res,20000)
+      })
+      if(live!==session)return
      }
      turn=1-i
      if($('direction'))$('direction').textContent=L(lang(turn))+' to '+L(lang(1-turn))

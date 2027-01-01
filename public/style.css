@@ -182,6 +182,8 @@ select{appearance:none;padding-right:32px}
 .liveLine{text-align:left;border-radius:18px;background:var(--bubble);border:1px solid #8c8175;padding:16px 22px;margin:10px 0}
 .liveLine p{font-size:24px;margin:12px 0 5px}
 .liveLine em{font-size:17px;color:var(--muted);overflow-wrap:anywhere}
+.liveLine .again{display:flex;width:max-content;align-items:center;gap:6px;margin-top:9px;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.liveLine .again i svg{height:15px;width:15px}
 .album{margin:32px auto;width:min(75vw,355px);transform:rotate(-4deg)}
 .letter{max-height:35vh;overflow:auto;font:24px/1.65 Headline,Odia,Devanagari,Bengali,Tamil,Telugu,Kannada,Malayalam,Gujarati,Gurmukhi;padding:23px;text-wrap:pretty;overflow-wrap:anywhere}
 .reading,mark{color:#b92f14;background:#ffdfcc}
