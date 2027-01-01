@@ -385,7 +385,9 @@ async function speakOne(j,box,orig){
  if(!p)return
  btn.querySelector('span').innerHTML=ico('stop')+'Stop'
  const code=orig?n.a:n.b,text=orig?n.original:n.translated
- let blob=(orig||n.a===n.b)?await getClip(n.id):null
+ /* What is heard has to be what is on screen: the saved clip is the other
+    language's version, so it only plays when that is the side being shown. */
+ let blob=(n.a===n.b||!orig)?await getClip(n.id):null
  if(!blob)blob=await stockClip(text,code,n.i)
  if(player!==p)return
  if(blob){
