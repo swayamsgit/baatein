@@ -73,6 +73,21 @@ async function transcribe(file, lang, env) {
   };
 }
 
+/** Write Latin letters back in the script they came from. */
+async function transliterateText(text, lang, env) {
+  const data = await sarvam('/transliterate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      input: String(text || '').slice(0, 500),
+      source_language_code: 'en-IN',
+      target_language_code: srvCode(lang),
+      numerals_format: 'native',
+    }),
+  }, env);
+  return (data.transliterated_text || '').trim();
+}
+
 /** Which language is this text? Used when someone types instead of speaking. */
 async function identify(text, env) {
   const data = await sarvam('/text-lid', {
@@ -294,7 +309,7 @@ const SRV = { 'or-IN': 'od-IN' };
 /* Which script a language is written in, and which language a script belongs to.
    Used to notice a note written in something other than the speaker's setting. */
 const LANG_SCRIPT = {
-  'en-IN': 'Latn', 'or-IN': 'Odia', 'hi-IN': 'Deva', 'mr-IN': 'Deva', 'ne-IN': 'Deva',
+  'en-IN': 'Latn', 'or-IN': 'Odia', 'od-IN': 'Odia', 'hi-IN': 'Deva', 'mr-IN': 'Deva', 'ne-IN': 'Deva',
   'bn-IN': 'Beng', 'as-IN': 'Beng', 'ta-IN': 'Taml', 'te-IN': 'Telu', 'kn-IN': 'Knda',
   'ml-IN': 'Mlym', 'gu-IN': 'Gujr', 'pa-IN': 'Guru', 'ur-IN': 'Arab',
 };
@@ -506,11 +521,22 @@ async function handleApi(request, url, env) {
       /* Latin letters and an English target: the detector cannot tell romanised
          Odia from English, so the model decides, and only here. */
       const latinOnly = written === 'Latn';
+      /* Odia or Hindi typed in Latin letters, which is how most people actually
+         type: put the words back in their own script first, then translate. The
+         model alone reads "pai" as the English word and invents a meaning. */
       let translated;
-      if (wasAuto && srvCode(fromLang) === 'en-IN' && srvCode(toLang) === 'en-IN' && latinOnly) {
+      const srcScript = LANG_SCRIPT[srvCode(fromLang)] || '';
+      if (latinOnly && srcScript && srcScript !== 'Latn') {
+        const native = await transliterateText(original, fromLang, env).catch(() => '');
+        if (native && scriptOf(native) === srcScript) {
+          translated = deMark(await fixLatinWords(await translate(native, fromLang, toLang, env), toLang, env));
+        }
+      }
+      if (!translated && wasAuto && srvCode(fromLang) === 'en-IN' && srvCode(toLang) === 'en-IN' && latinOnly) {
         const carried = await romanToEnglish(original, env);
         translated = carried || original;
-      } else {
+      }
+      if (!translated) {
         translated = deMark(await fixLatinWords(await translate(original, fromLang, toLang, env), toLang, env));
       }
       const spoken = translated || original;
