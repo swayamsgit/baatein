@@ -426,7 +426,8 @@ async function readDocument(file, lang, env) {
     .join('\n')
     .trim();
   if (!text) throw new Error('Document AI read the file but found no text in it');
-  return text.slice(0, 2400);
+  /* A government order or a long circular runs past what one reading covers. */
+  return { text: text.slice(0, 2400), truncated: text.length > 2400 };
 }
 
 async function handleApi(request, url, env) {
@@ -558,10 +559,11 @@ async function handleApi(request, url, env) {
       const toLang = (form.get('toLang') || 'en-IN').toString();
       const name = (form.get('name') || 'letter').toString();
       if (!file) return json({ error: 'no file' }, 400);
-      const original = await readDocument(file, 'auto', env);
+      const read = await readDocument(file, 'auto', env);
+      const original = read.text;
       const srcLang = await sourceLang(original, env);
       const translated = deMark(await fixLatinWords(await translate(original, srcLang, toLang, env), toLang, env));
-      return json({ original, translated, lang: toLang, name });
+      return json({ original, translated, lang: toLang, name, truncated: !!read.truncated });
     }
 
     /* Then the voice, sent as it is made: the first sentence can be playing while

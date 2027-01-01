@@ -872,6 +872,7 @@ function noticeView(){
    out.innerHTML=`<article class="letterCard"><div class="meta">${mascot(0)}<strong>${who(0)}</strong><small>${L($('toLang').value)}</small></div>
     <p lang="${bcp($('toLang').value)}">${html(data.translated)}</p>
     <details><summary>What the letter says</summary><p class="raw">${html(data.original)}</p></details>
+    ${data.truncated?'<p class="layoutNote" id="longLetter">This letter is longer than one reading. What is here is its first part.</p>':''}
     <div class="ticketActions"><button class="ink" id="hear" disabled>${ico('play')}Saying it…</button><button class="outline" id="copyLetter">${ico('doc')}Copy both languages</button><button class="outline" id="keep">Keep in the thread</button><button class="outline" id="keepLayout">${ico('doc')}Keep the layout</button></div>
     <p class="layoutNote" id="voiceNote">${voiceId?'Saying it in '+who(0)+"'s own voice…":'Saying it aloud…'}</p><p class="layoutNote" id="layoutNote" hidden></p></article>`
    /* Playback: chunks arrive one at a time and play in order, so a long letter
